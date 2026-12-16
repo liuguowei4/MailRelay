@@ -1,0 +1,28 @@
+services:
+  mailrelay:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${HOST:-127.0.0.1}:${PORT:-8080}:8080"
+    volumes:
+      - mailrelay-data:/app/data
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      DATA_DIR: /app/data
+      PUBLISHED_HOST: "${HOST:-127.0.0.1}"
+      TIMEZONE: "${TIMEZONE:-Asia/Shanghai}"
+      MASTER_KEY: "${MASTER_KEY:-}"
+      ADMIN_TOKEN: "${ADMIN_TOKEN:-}"
+      DRY_RUN: "${DRY_RUN:-true}"
+      POLL_INTERVAL: "${POLL_INTERVAL:-30}"
+      MAIL_TIMEOUT: "${MAIL_TIMEOUT:-15}"
+      COOLDOWN_HOURS: "${COOLDOWN_HOURS:-24}"
+      MAX_PER_MINUTE: "${MAX_PER_MINUTE:-5}"
+      MAX_PER_HOUR: "${MAX_PER_HOUR:-50}"
+      BATCH_SIZE: "${BATCH_SIZE:-30}"
+      MAX_MESSAGE_MB: "${MAX_MESSAGE_MB:-20}"
+      SENDER_WHITELIST: "${SENDER_WHITELIST:-}"
+
+volumes:
+  mailrelay-data:

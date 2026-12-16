@@ -1,0 +1,294 @@
+"""Short transactions, one SQLite connection per operation. Times are Unix seconds."""
+
+import math
+import sqlite3
+import time
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from pathlib import Path
+from typing import Any, Literal
+
+Record = dict[str, Any]
+Table = Literal["accounts", "rules"]
+_FIELDS = {
+    "accounts": {
+        "email", "password_encrypted", "imap_host", "imap_port", "imap_security",
+        "smtp_host", "smtp_port", "smtp_security", "enabled",
+    },
+    "rules": {
+        "name", "account_id", "priority", "sender_contains", "sender_regex",
+        "subject_contains", "subject_regex", "body_contains", "time_start", "time_end",
+        "reply_enabled", "reply_template", "reply_subject", "reply_format", "cooldown_minutes",
+        "forward_enabled", "forward_to",
+        "include_body", "include_attachments", "dry_run", "enabled",
+    },
+}
+_FLAGS = {"enabled", "reply_enabled", "forward_enabled", "include_body", "include_attachments", "dry_run"}
+_RULE_SUMMARY = "id, " + ", ".join(sorted(_FIELDS["rules"] - {"reply_template"}))
+
+
+class NotFound(LookupError):
+    """A requested account or rule no longer exists."""
+
+
+class Conflict(ValueError):
+    """A write would violate a storage constraint."""
+
+
+def _record(row: sqlite3.Row | None) -> Record:
+    if row is None:
+        raise NotFound("邮箱账号或规则不存在")
+    data = dict(row)
+    for field in _FLAGS.intersection(data):
+        data[field] = bool(data[field])
+    return data
+
+
+def _remaining_time(seconds: float) -> str:
+    hours, minutes = divmod(max(1, math.ceil(seconds / 60)), 60)
+    if not hours:
+        return f"{minutes} 分钟"
+    return f"{hours} 小时" + (f" {minutes} 分钟" if minutes else "")
+
+
+class Store:
+    def __init__(self, path: Path) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.executescript(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
+            # Check and add the columns under the same lock, even on concurrent
+            # startup. Existing templates must remain literal plain text.
+            db.execute("BEGIN IMMEDIATE")
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(rules)")}
+            if "reply_subject" not in columns:
+                db.execute("ALTER TABLE rules ADD COLUMN reply_subject TEXT NOT NULL DEFAULT ''")
+            if "reply_format" not in columns:
+                db.execute(
+                    "ALTER TABLE rules ADD COLUMN reply_format TEXT NOT NULL DEFAULT 'text' "
+                    "CHECK(reply_format IN ('text', 'html'))"
+                )
+            if "cooldown_minutes" not in columns:
+                db.execute(
+                    "ALTER TABLE rules ADD COLUMN cooldown_minutes INTEGER "
+                    "CHECK(cooldown_minutes IS NULL OR "
+                    "(typeof(cooldown_minutes) = 'integer' AND cooldown_minutes BETWEEN 1 AND 525600))"
+                )
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        with closing(sqlite3.connect(self.path, timeout=10)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
+            try:
+                with db:
+                    yield db
+            except sqlite3.IntegrityError as exc:
+                if exc.sqlite_errorname == "SQLITE_CONSTRAINT_UNIQUE":
+                    raise Conflict("该邮箱账号已存在") from exc
+                if exc.sqlite_errorname == "SQLITE_CONSTRAINT_FOREIGNKEY":
+                    raise Conflict("关联的邮箱账号不存在") from exc
+                raise Conflict("数据不符合存储约束") from exc
+
+    def _save(self, table: Table, data: Record, row_id: int | None = None) -> Record:
+        # Identifiers cannot be bound in SQLite. Only allow known writable fields.
+        if data.keys() - _FIELDS[table]:
+            raise ValueError("包含不可写入的字段")
+        with self._connect() as db:
+            if row_id is None:
+                if not data:
+                    raise ValueError("缺少必填字段")
+                fields = ", ".join(data)
+                marks = ", ".join("?" for _ in data)
+                row_id = db.execute(
+                    f"INSERT INTO {table} ({fields}) VALUES ({marks})", tuple(data.values())
+                ).lastrowid
+            elif data:
+                assignments = ", ".join(f"{key} = ?" for key in data)
+                db.execute(f"UPDATE {table} SET {assignments} WHERE id = ?", (*data.values(), row_id))
+            return _record(db.execute(f"SELECT * FROM {table} WHERE id = ?", (row_id,)).fetchone())
+
+    def _delete(self, table: Table, row_id: int) -> None:
+        with self._connect() as db:
+            if not db.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,)).rowcount:
+                raise NotFound("邮箱账号或规则不存在")
+
+    def accounts(self) -> list[Record]:
+        with self._connect() as db:
+            return [_record(row) for row in db.execute("SELECT * FROM accounts ORDER BY id")]
+
+    def account(self, account_id: int) -> Record:
+        with self._connect() as db:
+            return _record(db.execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone())
+
+    def create_account(self, data: Record) -> Record:
+        return self._save("accounts", data)
+
+    def update_account(self, account_id: int, data: Record) -> Record:
+        return self._save("accounts", data, account_id)
+
+    def delete_account(self, account_id: int) -> None:
+        self._delete("accounts", account_id)
+
+    def set_status(self, account_id: int, status: str, detail: str) -> None:
+        with self._connect() as db:
+            db.execute(
+                "UPDATE accounts SET status = ?, detail = ?, last_checked_at = ? WHERE id = ?",
+                (status, detail, time.time(), account_id),
+            )
+
+    def rules(self, summary: bool = False) -> list[Record]:
+        """Omit potentially large inline images from list views on request."""
+        columns = _RULE_SUMMARY if summary else "*"
+        with self._connect() as db:
+            return [_record(row) for row in db.execute(f"SELECT {columns} FROM rules ORDER BY priority, id")]
+
+    def rule(self, rule_id: int) -> Record:
+        with self._connect() as db:
+            return _record(db.execute("SELECT * FROM rules WHERE id = ?", (rule_id,)).fetchone())
+
+    def create_rule(self, data: Record) -> Record:
+        return self._save("rules", data)
+
+    def update_rule(self, rule_id: int, data: Record) -> Record:
+        return self._save("rules", data, rule_id)
+
+    def delete_rule(self, rule_id: int) -> None:
+        self._delete("rules", rule_id)
+
+    def default_cooldown_minutes(self) -> int | None:
+        """Return the saved override, or None to use the configured environment default."""
+        with self._connect() as db:
+            row = db.execute("SELECT cooldown_minutes FROM settings WHERE id = 1").fetchone()
+            return row[0] if row else None
+
+    def set_default_cooldown_minutes(self, value: int | None) -> None:
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO settings(id, cooldown_minutes) VALUES (1, ?) "
+                "ON CONFLICT(id) DO UPDATE SET cooldown_minutes = excluded.cooldown_minutes",
+                (value,),
+            )
+
+    def already_seen(self, account_id: int, uidvalidity: str, uids: list[int]) -> set[int]:
+        seen = set()
+        with self._connect() as db:
+            # Stay below SQLite's parameter limit even on older system libraries.
+            for start in range(0, len(uids), 500):
+                batch = uids[start:start + 500]
+                marks = ", ".join("?" for _ in batch)
+                seen.update(row[0] for row in db.execute(
+                    "SELECT uid FROM processed_messages WHERE account_id = ? AND uidvalidity = ? "
+                    f"AND uid IN ({marks})", (account_id, uidvalidity, *batch),
+                ))
+        return seen
+
+    def claim(self, account_id: int, uidvalidity: str, uid: int) -> bool:
+        """Commit before sending. A crash must never cause an automatic second attempt."""
+        with self._connect() as db:
+            result = db.execute(
+                "INSERT INTO processed_messages(account_id, uidvalidity, uid) VALUES (?, ?, ?) "
+                "ON CONFLICT DO NOTHING", (account_id, uidvalidity, uid),
+            )
+            return result.rowcount == 1
+
+    def add_log(
+        self, account_id: int | None, account_email: str, sender: str, subject: str,
+        rule_name: str, action: str, reason: str, now: float,
+    ) -> None:
+        with self._connect() as db:
+            db.execute(
+                """INSERT INTO message_logs
+                   (account_id, account_email, sender, subject, rule_name, action, reason, created_at)
+                   VALUES ((SELECT id FROM accounts WHERE id = ?), ?, ?, ?, ?, ?, ?, ?)""",
+                (account_id, account_email, sender, subject, rule_name, action, reason, now),
+            )
+
+    def logs(
+        self, action: str = "", account_id: int | None = None, search: str = "",
+        limit: int = 50, offset: int = 0,
+    ) -> list[Record]:
+        conditions, values = [], []
+        if action:
+            conditions.append("action = ?")
+            values.append(action)
+        if account_id is not None:
+            conditions.append("account_id = ?")
+            values.append(account_id)
+        if search:
+            fields = ("account_email", "sender", "subject", "rule_name", "reason")
+            conditions.append("(" + " OR ".join(f"instr(lower({field}), lower(?))" for field in fields) + ")")
+            values.extend([search] * len(fields))
+        where = " WHERE " + " AND ".join(conditions) if conditions else ""
+        with self._connect() as db:
+            rows = db.execute(
+                f"SELECT * FROM message_logs{where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+                (*values, limit, offset),
+            )
+            return [dict(row) for row in rows]
+
+    def counts(self, since: float) -> dict[str, int]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT action, count(*) FROM message_logs WHERE created_at >= ? "
+                "AND action IN ('replied', 'forwarded') GROUP BY action", (since,),
+            )
+            return {"replied": 0, "forwarded": 0, **dict(rows)}
+
+    def hourly_counts(self, since: float) -> dict[str, list[int]]:
+        """Today's actual deliveries in 24 elapsed-hour buckets, oldest first."""
+        series = {"replied": [0] * 24, "forwarded": [0] * 24}
+        with self._connect() as db:
+            for action, hour, count in db.execute(
+                "SELECT action, CAST((created_at - ?) / 3600 AS INTEGER) AS hour, count(*) "
+                "FROM message_logs WHERE created_at >= ? AND created_at < ? "
+                "AND action IN ('replied','forwarded') GROUP BY action, hour",
+                (since, since, since + 86400),
+            ):
+                series[action][hour] = count
+        return series
+
+    def check_limits(
+        self, account_id: int, sender: str, action: str, now: float, cooldown_seconds: int,
+        per_minute: int, per_hour: int, reserve: bool, projected: int = 0,
+    ) -> str:
+        """Inspect or atomically reserve one attempt. Never refund ambiguous SMTP failures."""
+        if action not in ("replied", "forwarded"):
+            raise ValueError("仅支持回复或转发")
+        sender = sender.strip().casefold()
+        with self._connect() as db:
+            # Serialize writers *before* checking either limit; previews only read.
+            db.execute("BEGIN IMMEDIATE" if reserve else "BEGIN")
+            if action == "replied":
+                last = db.execute(
+                    "SELECT last_reply_at FROM reply_cooldowns WHERE account_id = ? AND sender = ?",
+                    (account_id, sender),
+                ).fetchone()
+                if last and (remaining := last[0] + cooldown_seconds - now) > 0:
+                    return f"该发件人仍在自动回复冷却期内，约剩 {_remaining_time(remaining)}"
+            minute, hour = db.execute(
+                "SELECT count(CASE WHEN reserved_at > ? THEN 1 END), count(*) "
+                "FROM send_reservations WHERE account_id = ? AND reserved_at > ?",
+                (now - 60, account_id, now - 3600),
+            ).fetchone()
+            # A preview with multiple actions models earlier sends without writing.
+            if minute + projected >= per_minute:
+                return f"已达到账号每分钟发信上限（{per_minute} 封），暂停发送"
+            if hour + projected >= per_hour:
+                return f"已达到账号每小时发信上限（{per_hour} 封），暂停发送"
+            if reserve:
+                db.execute(
+                    "DELETE FROM send_reservations WHERE account_id = ? AND reserved_at <= ?",
+                    (account_id, now - 3600),
+                )
+                db.execute(
+                    "INSERT INTO send_reservations(account_id, reserved_at) VALUES (?, ?)",
+                    (account_id, now),
+                )
+                if action == "replied":
+                    db.execute(
+                        "INSERT INTO reply_cooldowns(account_id, sender, last_reply_at) VALUES (?, ?, ?) "
+                        "ON CONFLICT(account_id, sender) DO UPDATE SET last_reply_at = excluded.last_reply_at",
+                        (account_id, sender, now),
+                    )
+        return ""
