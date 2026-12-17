@@ -74,6 +74,15 @@ class ReplyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.worker.store.logs(), [])
         self.smtp.assert_not_called()
 
+    async def test_preview_language_only_changes_the_sample(self) -> None:
+        draft = await self.client.post("rules/preview?lang=en", json=RICH)
+        self.assertEqual(draft.json()["reply_subject"], "【通知】Product inquiry · Alex")
+        self.assertIn("您好，<b>Alex</b>", draft.json()["reply_html"])
+        self.assertIn("Product inquiry", draft.json()["reply_html"])
+        self.assertEqual((await self.client.post("rules/preview?lang=fr", json=RICH)).status_code, 422)
+        self.assertEqual(self.worker.store.logs(), [])
+        self.smtp.assert_not_called()
+
     async def test_mislabeled_png_is_normalized_from_draft_through_mime(self) -> None:
         template = RICH["reply_template"].replace("data:image/png", "data:image/jpeg")
         payload = {**RICH, "reply_template": template}

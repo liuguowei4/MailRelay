@@ -6,7 +6,7 @@ from datetime import datetime
 from config import Settings
 from engine import loop_guard, rule_engine
 from engine.replies import Reply, prepare_reply
-from mailer import Mail, MailError, smtp_client
+from mailer import AuthenticationError, Mail, MailError, smtp_client
 from storage import Store
 
 
@@ -58,6 +58,7 @@ class Processor:
 
         rendered: Reply | None = None
         forward = ""
+        auth_failed = False
         if rule:
             dry = simulate or cfg.dry_run or rule["dry_run"]
             # Durations belong to rules, but the last reply is always shared
@@ -117,6 +118,7 @@ class Processor:
                             rule["include_attachments"], cfg.timeout,
                         )
                 except Exception as exc:
+                    auth_failed |= isinstance(exc, AuthenticationError)
                     logging.warning("SMTP %s failed (%s)", kind, type(exc).__name__)
                     msg = str(exc) if isinstance(exc, MailError) else "SMTP 发送失败，请检查账号配置"
                     record("failed", ("自动回复" if reply else "转发") + " · " + msg, kind)
@@ -127,6 +129,7 @@ class Processor:
             "rule": rule["name"] if rule else None,
             "blocked": blocked,
             "outcomes": [asdict(item) for item in results],
+            **({"auth_failed": True} if auth_failed else {}),
             **(rendered or Reply("", "")).preview(),
             "forward": forward,
             "include_body": bool(rule and rule["include_body"]),

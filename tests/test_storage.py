@@ -61,6 +61,49 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(Conflict):
             self.store.update_rule(first["id"], {"account_id": self.aid})
 
+    def test_legacy_accounts_keep_history_and_deduplication(self) -> None:
+        legacy = self.path.with_name("legacy-accounts.sqlite")
+        with closing(sqlite3.connect(legacy)) as db, db:
+            db.executescript("""
+                CREATE TABLE accounts(
+                    id INTEGER PRIMARY KEY, email TEXT, password_encrypted TEXT, imap_host TEXT,
+                    imap_port INTEGER, imap_security TEXT, smtp_host TEXT, smtp_port INTEGER,
+                    smtp_security TEXT, enabled INTEGER, status TEXT, detail TEXT, last_checked_at REAL
+                );
+                INSERT INTO accounts VALUES (
+                    7, 'team@example.org', 'encrypted', 'imap.example.org', 993, 'ssl',
+                    'smtp.example.org', 465, 'ssl', 1, 'ok', '', 123
+                );
+                CREATE TABLE processed_messages (
+                    account_id INTEGER, uidvalidity TEXT, uid INTEGER,
+                    PRIMARY KEY(account_id, uidvalidity, uid)
+                );
+                INSERT INTO processed_messages VALUES(7, '101', 11);
+            """)
+        store = Store(legacy)
+        self.assertIs(store.account(7)["new_only"], False)
+        self.assertEqual(store.pending_summary(), (0, 1))
+        self.assertEqual(store.begin_scan(7, 0, "101", [11, 12], None), [12])
+        self.assertEqual(Store(legacy).pending_summary(), (1, 0))
+
+    def test_competing_scans_cannot_move_a_boundary_or_claim_after_an_edit(self) -> None:
+        account = self.store.update_account(self.aid, {"new_only": True})
+        version = account["scan_generation"]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(
+                lambda uid: self.store.begin_scan(self.aid, version, "A", [20], uid),
+                (10, 11),
+            ))
+        self.assertCountEqual(results, [None, [20]])
+        generation = version + 1
+        self.assertFalse(self.store.claim(self.aid, "A", 5, generation=generation))
+        self.assertFalse(self.store.claim(self.aid, "B", 20, generation=generation))
+        self.store.update_account(self.aid, {"enabled": False})
+        self.store.update_account(self.aid, {"enabled": True})
+        self.assertFalse(self.store.claim(self.aid, "A", 20, generation=generation))
+        self.assertFalse(self.store.set_status(self.aid, "ok", "stale", generation=generation))
+        self.assertEqual(self.store.already_seen(self.aid, "A", [5, 20]), set())
+
     def test_legacy_reply_migration_preserves_text_and_delivery_settings(self) -> None:
         legacy = self.path.with_name("legacy.sqlite")
         body = "旧模板 <b>原样显示</b>\n{{sender_name}}"

@@ -11,6 +11,12 @@ CREATE TABLE IF NOT EXISTS accounts (
     smtp_port          INTEGER NOT NULL CHECK(smtp_port BETWEEN 1 AND 65535),
     smtp_security      TEXT NOT NULL CHECK(smtp_security IN ('ssl', 'starttls')),
     enabled            INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
+    -- API creation defaults to new mail only. Existing accounts retain their policy.
+    new_only           INTEGER NOT NULL DEFAULT 0 CHECK(new_only IN (0, 1)),
+    baseline_uidvalidity TEXT,
+    baseline_uidnext   INTEGER CHECK(baseline_uidnext BETWEEN 1 AND 4294967296),
+    pending_unread     INTEGER CHECK(pending_unread >= 0),
+    scan_generation    INTEGER NOT NULL DEFAULT 0,
     status             TEXT NOT NULL DEFAULT 'unknown' CHECK(status IN ('unknown', 'ok', 'error')),
     detail             TEXT NOT NULL DEFAULT '',
     last_checked_at    REAL

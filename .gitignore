@@ -24,3 +24,4 @@ dist/
 *.db
 *.db-*
 *.eml
+*.mrb

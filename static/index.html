@@ -3,48 +3,60 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MailRelay · 邮件自动化控制台</title>
+  <title data-i18n="MailRelay · 邮件自动化控制台">MailRelay · 邮件自动化控制台</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/tailwind.css">
   <link rel="stylesheet" href="/app.css">
   <link rel="stylesheet" href="/editor.css">
+  <script defer src="/i18n.js"></script>
+  <script defer src="/server-messages.js"></script>
   <script defer src="/editor.js"></script>
   <script defer src="/cooldown.js"></script>
+  <script defer src="/backups.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased">
   <header class="bg-white border-b border-slate-200">
     <div class="wrap flex items-center justify-between h-16">
-      <a href="#accounts" class="flex items-center gap-2.5" aria-label="MailRelay 首页">
+      <a href="#accounts" class="flex items-center gap-2.5" data-label="MailRelay 首页">
         <img src="/logo.svg" width="34" height="34" alt="">
         <span class="brand">MailRelay</span>
       </a>
-      <div class="flex items-center gap-3 sm:gap-5">
+      <div class="header-tools flex items-center gap-3 sm:gap-5">
         <button id="mode" data-act="settings" class="badge amber"></button>
         <span class="h-5 border-l border-slate-200"></span>
-        <button data-act="help" class="tool" aria-label="使用指南"><svg class="icon"><use href="/icons.svg#book-open"></use></svg><span class="hidden sm:inline">使用指南</span></button>
-        <button data-act="settings" class="tool" aria-label="运行设置" title="运行设置"><svg class="icon"><use href="/icons.svg#settings"></use></svg></button>
+        <button data-act="help" class="tool" data-label="使用指南"><svg class="icon"><use href="/icons.svg#book-open"></use></svg><span class="hidden sm:inline" data-i18n="使用指南">使用指南</span></button>
+        <div id="language">
+          <button type="button" class="tool" id="languageButton" data-label="切换语言" aria-expanded="false" aria-controls="languageOptions">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#languages"></use></svg>
+          </button>
+          <div id="languageOptions" role="group" aria-labelledby="languageButton" hidden>
+            <button type="button" lang="zh-CN" data-language="zh-CN">简体中文<svg class="icon small" aria-hidden="true"><use href="/icons.svg#check"></use></svg></button>
+            <button type="button" lang="en" data-language="en">English<svg class="icon small" aria-hidden="true"><use href="/icons.svg#check"></use></svg></button>
+          </div>
+        </div>
+        <button data-act="settings" class="tool" data-label="运行设置"><svg class="icon"><use href="/icons.svg#settings"></use></svg></button>
       </div>
     </div>
   </header>
   <main class="wrap pb-10">
     <div class="flex items-center justify-between pt-7 sm:pt-9 pb-5 gap-3">
-      <h1 class="text-2xl sm:text-[27px] font-semibold tracking-tight">控制台</h1>
+      <h1 class="text-2xl sm:text-[27px] font-semibold tracking-tight" data-i18n="控制台">控制台</h1>
       <div class="flex items-center gap-4">
         <span id="checked" class="hidden sm:block text-[13px] text-slate-500"></span>
-        <button data-act="scan" class="btn" id="scan" disabled>立即检查一次</button>
+        <button data-act="scan" class="btn" id="scan" data-i18n="立即检查一次" disabled>立即检查一次</button>
       </div>
     </div>
-    <section class="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-5" id="metrics" aria-label="运行概览"></section>
-    <nav aria-label="工作区" id="tabs" class="flex gap-6 sm:gap-9 mt-6 border-b border-slate-200"></nav>
+    <section class="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-5" id="metrics" data-label="运行概览"></section>
+    <nav data-label="工作区" id="tabs" class="flex gap-6 sm:gap-9 mt-6 border-b border-slate-200"></nav>
     <section id="view" class="mt-5"></section>
     <footer class="flex flex-wrap items-center justify-between gap-3 text-slate-500 text-xs mt-5">
-      <span class="inline-flex gap-1.5 items-center"><svg class="icon small"><use href="/icons.svg#shield-check"></use></svg>邮箱凭据在本地加密保存</span>
+      <span class="inline-flex gap-1.5 items-center"><svg class="icon small"><use href="/icons.svg#shield-check"></use></svg><span data-i18n="邮箱凭据在本地加密保存">邮箱凭据在本地加密保存</span></span>
       <span class="inline-flex gap-1.5 items-center" id="poll"></span>
     </footer>
   </main>
   <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
   <div id="toast" role="status" hidden></div>
-  <noscript>管理台需要启用 JavaScript。</noscript>
+  <noscript>管理台需要启用 JavaScript。 Please enable JavaScript to use MailRelay.</noscript>
 </body>
 </html>

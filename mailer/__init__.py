@@ -19,6 +19,10 @@ class MailError(RuntimeError):
     """Safe to display: never include credentials or remote response text."""
 
 
+class AuthenticationError(MailError):
+    """The IMAP or SMTP server rejected the supplied credentials."""
+
+
 @dataclass(frozen=True)
 class Attachment:
     filename: str

@@ -2,10 +2,10 @@
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const lucide = require('../.tools/node_modules/lucide');
-const names = `book-open settings shield-check activity clock-3 refresh-cw flask-conical
+const names = `book-open languages check settings shield-check activity clock-3 refresh-cw flask-conical
   radio play pause mail workflow scroll-text reply forward plus pencil trash-2
   arrow-right x plug log-out search bold italic underline list list-ordered link image remove-formatting
-  eye chevron-down circle-help separator-horizontal`.trim().split(/\s+/);
+  eye chevron-down circle-help separator-horizontal download upload`.trim().split(/\s+/);
 const symbols = names.map(id => {
   const key = id.replace(/(^|-)(.)/g, (_, sep, char) => char.toUpperCase());
   const paths = lucide[key][2].map(([tag,attrs]) =>

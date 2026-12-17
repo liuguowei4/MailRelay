@@ -16,8 +16,8 @@ DIST = ROOT / "dist"
 BUILD = ROOT / "build"
 # Data files are always enumerated. Never ship a working profile, .env or a database.
 STATIC = (
-    "app.css", "app.js", "cooldown.js", "editor.css", "editor.js", "icons.svg",
-    "inbox.svg", "index.html", "logo.svg", "tailwind.css",
+    "app.css", "app.js", "backups.js", "cooldown.js", "editor.css", "editor.js", "icons.svg",
+    "i18n.js", "server-messages.js", "inbox.svg", "index.html", "logo.svg", "tailwind.css",
     "LICENSE-lucide.txt", "LICENSE-tailwindcss.txt",
 )
 

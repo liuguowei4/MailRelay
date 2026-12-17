@@ -70,10 +70,14 @@
   outline: none;
   cursor: text;
 }
-#replyBody:empty::before { content: "输入回复正文，或插入图片"; pointer-events: none; color: #94a3b8 }
+#replyBody:empty::before { content: attr(aria-placeholder); pointer-events: none; color: #94a3b8 }
 #replyBody img { cursor: pointer }
 #replyBody img:hover { outline: 2px solid #a5b4fc }
 @media (max-width: 430px) {
+  .reply-link { flex-wrap: wrap }
+  .reply-link input[type=text] { flex-basis: 100% }
+  .reply-link .square { margin-left: auto }
+  .reply-target { flex-basis: 100% }
   .reply-toolbar { gap: 1px; padding: 5px }
   .reply-toolbar .square { width: 28px }
   .reply-toolbar [data-command=link], .reply-toolbar [data-command=insertUnorderedList] { margin-left: 7px }

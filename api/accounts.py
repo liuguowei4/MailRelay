@@ -10,7 +10,10 @@ from storage import Store
 
 
 def public(account: dict) -> dict:
-    return {k: v for k, v in account.items() if k != "password_encrypted"}
+    private = {"password_encrypted", "baseline_uidvalidity", "baseline_uidnext", "scan_generation"}
+    result = {k: v for k, v in account.items() if k not in private}
+    result["baseline_ready"] = bool(account["new_only"] and account["baseline_uidnext"] is not None)
+    return result
 
 
 def probe(connect: Callable[[dict, float], None], credentials: dict, timeout: float) -> dict:
@@ -28,12 +31,15 @@ def routes(store: Store, vault: Vault, timeout: float) -> APIRouter:
 
     def data_for(payload: Account, existing: dict | None = None) -> dict:
         data = payload.model_dump(exclude={"password"})
+        if existing and "new_only" not in payload.model_fields_set:
+            # Older clients do not know the preference. Preserve its current value.
+            del data["new_only"]
         secret = payload.password.get_secret_value()
         if secret:
             data["password_encrypted"] = vault.encrypt(secret)
         elif existing is None:
             raise HTTPException(422, "请填写密码或授权码")
-        elif any(existing[k] != v for k, v in data.items() if k != "enabled"):
+        elif any(existing[k] != v for k, v in data.items() if k not in {"enabled", "new_only"}):
             # A stored credential must never be tried against a new endpoint.
             raise HTTPException(422, "修改邮箱或服务器配置后，需重新输入密码或授权码")
         else:
@@ -57,9 +63,12 @@ def routes(store: Store, vault: Vault, timeout: float) -> APIRouter:
             imap = pool.submit(probe, imap_client.test_connection, credentials, timeout)
             smtp = pool.submit(probe, smtp_client.test_connection, credentials, timeout)
             result = {"imap": imap.result(), "smtp": smtp.result()}
-        if existing and all(existing[k] == v for k, v in data.items()) and store.account(account_id) == existing:
+        if existing and all(existing[k] == v for k, v in data.items()):
             failed = [v["detail"] for v in result.values() if not v["ok"]]
-            store.set_status(account_id, "error" if failed else "ok", " · ".join(failed) or "IMAP 和 SMTP 连接成功")
+            store.set_status(
+                account_id, "error" if failed else "ok", " · ".join(failed) or "IMAP 和 SMTP 连接成功",
+                generation=existing["scan_generation"],
+            )
         return result
 
     @router.get("/{account_id}")

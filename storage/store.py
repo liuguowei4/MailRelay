@@ -13,7 +13,7 @@ Table = Literal["accounts", "rules"]
 _FIELDS = {
     "accounts": {
         "email", "password_encrypted", "imap_host", "imap_port", "imap_security",
-        "smtp_host", "smtp_port", "smtp_security", "enabled",
+        "smtp_host", "smtp_port", "smtp_security", "enabled", "new_only",
     },
     "rules": {
         "name", "account_id", "priority", "sender_contains", "sender_regex",
@@ -23,7 +23,7 @@ _FIELDS = {
         "include_body", "include_attachments", "dry_run", "enabled",
     },
 }
-_FLAGS = {"enabled", "reply_enabled", "forward_enabled", "include_body", "include_attachments", "dry_run"}
+_FLAGS = {"enabled", "new_only", "reply_enabled", "forward_enabled", "include_body", "include_attachments", "dry_run"}
 _RULE_SUMMARY = "id, " + ", ".join(sorted(_FIELDS["rules"] - {"reply_template"}))
 
 
@@ -60,6 +60,16 @@ class Store:
             # Check and add the columns under the same lock, even on concurrent
             # startup. Existing templates must remain literal plain text.
             db.execute("BEGIN IMMEDIATE")
+            account_columns = {row["name"] for row in db.execute("PRAGMA table_info(accounts)")}
+            for field, definition in {
+                "new_only": "INTEGER NOT NULL DEFAULT 0 CHECK(new_only IN (0, 1))",
+                "baseline_uidvalidity": "TEXT",
+                "baseline_uidnext": "INTEGER CHECK(baseline_uidnext BETWEEN 1 AND 4294967296)",
+                "pending_unread": "INTEGER CHECK(pending_unread >= 0)",
+                "scan_generation": "INTEGER NOT NULL DEFAULT 0",
+            }.items():
+                if field not in account_columns:
+                    db.execute(f"ALTER TABLE accounts ADD COLUMN {field} {definition}")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(rules)")}
             if "reply_subject" not in columns:
                 db.execute("ALTER TABLE rules ADD COLUMN reply_subject TEXT NOT NULL DEFAULT ''")
@@ -104,6 +114,22 @@ class Store:
                     f"INSERT INTO {table} ({fields}) VALUES ({marks})", tuple(data.values())
                 ).lastrowid
             elif data:
+                if table == "accounts":
+                    db.execute("BEGIN IMMEDIATE")
+                    old = _record(db.execute("SELECT * FROM accounts WHERE id = ?", (row_id,)).fetchone())
+                    changed = {k for k, value in data.items() if old[k] != value}
+                    if changed:
+                        data = {**data, "scan_generation": old["scan_generation"] + 1}
+                    # UIDs belong to a specific server mailbox. An identically
+                    # numbered message in a different mailbox is unrelated.
+                    if any(k in changed and data[k].casefold() != old[k].casefold()
+                           for k in ("email", "imap_host")):
+                        db.execute("DELETE FROM processed_messages WHERE account_id = ?", (row_id,))
+                    endpoint = changed & {"email", "imap_host", "imap_port", "imap_security"}
+                    if endpoint or "new_only" in changed:
+                        data.update(baseline_uidvalidity=None, baseline_uidnext=None)
+                    if endpoint or "enabled" in changed:
+                        data["pending_unread"] = None
                 assignments = ", ".join(f"{key} = ?" for key in data)
                 db.execute(f"UPDATE {table} SET {assignments} WHERE id = ?", (*data.values(), row_id))
             return _record(db.execute(f"SELECT * FROM {table} WHERE id = ?", (row_id,)).fetchone())
@@ -130,12 +156,33 @@ class Store:
     def delete_account(self, account_id: int) -> None:
         self._delete("accounts", account_id)
 
-    def set_status(self, account_id: int, status: str, detail: str) -> None:
+    def set_status(
+        self, account_id: int, status: str, detail: str, *,
+        generation: int | None = None, unknown_pending: bool = False,
+    ) -> bool:
+        with self._connect() as db:
+            return db.execute(
+                "UPDATE accounts SET status = ?, detail = ?, last_checked_at = ?, "
+                "pending_unread = CASE WHEN ? THEN NULL ELSE pending_unread END "
+                "WHERE id = ? AND (? IS NULL OR scan_generation = ?)",
+                (status, detail, time.time(), unknown_pending, account_id, generation, generation),
+            ).rowcount == 1
+
+    def reset_new_only(self, enabled: bool) -> None:
+        """Apply a desktop live-mode choice even to accounts currently disabled."""
         with self._connect() as db:
             db.execute(
-                "UPDATE accounts SET status = ?, detail = ?, last_checked_at = ? WHERE id = ?",
-                (status, detail, time.time(), account_id),
+                "UPDATE accounts SET new_only = ?, baseline_uidvalidity = NULL, "
+                "baseline_uidnext = NULL, scan_generation = scan_generation + 1", (enabled,),
             )
+
+    def pending_summary(self) -> tuple[int, int]:
+        with self._connect() as db:
+            total, unknown = db.execute(
+                "SELECT COALESCE(SUM(pending_unread), 0), COUNT(*) - COUNT(pending_unread) "
+                "FROM accounts WHERE enabled"
+            ).fetchone()
+            return total, unknown
 
     def rules(self, summary: bool = False) -> list[Record]:
         """Omit potentially large inline images from list views on request."""
@@ -171,26 +218,63 @@ class Store:
             )
 
     def already_seen(self, account_id: int, uidvalidity: str, uids: list[int]) -> set[int]:
-        seen = set()
         with self._connect() as db:
-            # Stay below SQLite's parameter limit even on older system libraries.
-            for start in range(0, len(uids), 500):
-                batch = uids[start:start + 500]
-                marks = ", ".join("?" for _ in batch)
-                seen.update(row[0] for row in db.execute(
-                    "SELECT uid FROM processed_messages WHERE account_id = ? AND uidvalidity = ? "
-                    f"AND uid IN ({marks})", (account_id, uidvalidity, *batch),
-                ))
+            return self._already_seen(db, account_id, uidvalidity, uids)
+
+    @staticmethod
+    def _already_seen(
+        db: sqlite3.Connection, account_id: int, uidvalidity: str, uids: list[int],
+    ) -> set[int]:
+        seen = set()
+        # Stay below SQLite's parameter limit even on older system libraries.
+        for start in range(0, len(uids), 500):
+            batch = uids[start:start + 500]
+            marks = ", ".join("?" for _ in batch)
+            seen.update(row[0] for row in db.execute(
+                "SELECT uid FROM processed_messages WHERE account_id = ? AND uidvalidity = ? "
+                f"AND uid IN ({marks})", (account_id, uidvalidity, *batch),
+            ))
         return seen
 
-    def claim(self, account_id: int, uidvalidity: str, uid: int) -> bool:
+    def begin_scan(
+        self, account_id: int, generation: int, uidvalidity: str, uids: list[int], baseline: int | None,
+    ) -> list[int] | None:
+        """Publish a read-only snapshot only if no edit or competing scan won the race."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            changed = db.execute(
+                "UPDATE accounts SET baseline_uidvalidity = ?, baseline_uidnext = ?, "
+                "scan_generation = scan_generation + 1 "
+                "WHERE id = ? AND scan_generation = ? AND enabled AND new_only = ?",
+                (uidvalidity if baseline is not None else None, baseline,
+                 account_id, generation, baseline is not None),
+            )
+            if not changed.rowcount:
+                return None
+            seen = self._already_seen(db, account_id, uidvalidity, uids)
+            # Include unclaimed historical mail: a later explicit switch to
+            # processing history would make these messages eligible too.
+            db.execute("UPDATE accounts SET pending_unread = ? WHERE id = ?", (len(uids) - len(seen), account_id))
+            return [uid for uid in uids if uid not in seen and (baseline is None or uid >= baseline)]
+
+    def claim(self, account_id: int, uidvalidity: str, uid: int, *, generation: int | None = None) -> bool:
         """Commit before sending. A crash must never cause an automatic second attempt."""
         with self._connect() as db:
             result = db.execute(
-                "INSERT INTO processed_messages(account_id, uidvalidity, uid) VALUES (?, ?, ?) "
-                "ON CONFLICT DO NOTHING", (account_id, uidvalidity, uid),
+                "INSERT INTO processed_messages(account_id, uidvalidity, uid) "
+                "SELECT id, ?, ? FROM accounts WHERE id = ? "
+                "AND (? IS NULL OR (scan_generation = ? AND enabled)) "
+                "AND (NOT new_only OR (baseline_uidvalidity = ? AND baseline_uidnext <= ?)) "
+                "ON CONFLICT DO NOTHING",
+                (uidvalidity, uid, account_id, generation, generation, uidvalidity, uid),
             )
-            return result.rowcount == 1
+            if not result.rowcount:
+                return False
+            if generation is not None:
+                db.execute(
+                    "UPDATE accounts SET pending_unread = max(0, pending_unread - 1) WHERE id = ?", (account_id,),
+                )
+            return True
 
     def add_log(
         self, account_id: int | None, account_email: str, sender: str, subject: str,

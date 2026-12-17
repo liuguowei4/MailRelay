@@ -14,7 +14,7 @@ from email.message import EmailMessage
 from email.parser import BytesParser
 from email.utils import format_datetime, make_msgid
 
-from . import Mail, MailError, one_line, valid_address
+from . import AuthenticationError, Mail, MailError, one_line, valid_address
 from .rich_text import RichText
 
 _MESSAGE_ID = re.compile(r"<[^\s<>@]+@[^\s<>@]+>", re.ASCII)
@@ -140,7 +140,7 @@ def _connection(account: dict, timeout: float) -> Iterator[smtplib.SMTP]:
         client.login(account["email"], account["password"])
         yield client
     except smtplib.SMTPAuthenticationError:
-        raise MailError("SMTP 登录失败，请检查授权码及 SMTP 服务开关") from None
+        raise AuthenticationError("SMTP 登录失败，请检查授权码及 SMTP 服务开关") from None
     except smtplib.SMTPRecipientsRefused:
         raise MailError("SMTP 服务器拒绝收件地址") from None
     except smtplib.SMTPNotSupportedError:

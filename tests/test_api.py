@@ -73,6 +73,28 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.delete(url)).status_code, 204)
         self.assertEqual((await self.client.get(url)).status_code, 404)
 
+    async def test_new_only_api_default_and_legacy_edits(self) -> None:
+        aid = await self.add_account()
+        url = f"/api/accounts/{aid}"
+        created = (await self.client.get(url)).json()
+        self.assertIs(created["new_only"], True)
+        self.assertIs(created["baseline_ready"], False)
+        self.assertIsNone(created["pending_unread"])
+        for field in ("baseline_uidvalidity", "baseline_uidnext", "scan_generation"):
+            self.assertNotIn(field, created)
+        saved = {**ACCOUNT, "password": ""}
+        with patch.object(imap_client, "test_connection"), patch.object(smtp_client, "test_connection"):
+            await self.client.post(f"/api/accounts/test?account_id={aid}", json=saved)
+        self.assertIsNone(self.store.account(aid)["baseline_uidnext"])
+        changed = (await self.client.put(url, json={**saved, "new_only": False})).json()
+        self.assertIs(changed["new_only"], False)
+        self.assertIs((await self.client.put(url, json=saved)).json()["new_only"], False)
+        self.assertEqual((await self.client.put(url, json={**saved, "new_only": "no"})).status_code, 422)
+        history = await self.client.post("/api/accounts", json={
+            **ACCOUNT, "email": "old@example.org", "new_only": False,
+        })
+        self.assertIs(history.json()["new_only"], False)
+
     async def test_validation_and_connection_probes_do_not_leak_or_redirect_credentials(self) -> None:
         for invalid in ({"imap_port": 0}, {"password": ACCOUNT["password"] + "\r\n"}, {"extra": True}):
             response = await self.client.post("/api/accounts", json={**ACCOUNT, **invalid})

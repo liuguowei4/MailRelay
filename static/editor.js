@@ -16,35 +16,35 @@ const ReplyEditor = (() => {
   const linkPattern = /^(?:https?:\/\/[^\s<>]+|mailto:[^\s<>@]+@[^\s<>@]+)$/i;
 
   function markup() {
-    return `<label class="field">回复标题
-      <input type="text" name="reply_subject" maxlength="300" placeholder="留空时使用 Re: 原邮件主题">
+    return `<label class="field">${t('回复标题')}
+      <input type="text" name="reply_subject" maxlength="300" placeholder="${t('留空时使用 Re: 原邮件主题')}">
     </label>
-    <div class="reply-label" id="replyLabel">回复正文</div>
+    <div class="reply-label" id="replyLabel">${t('回复正文')}</div>
     <div class="reply-box">
-      <div class="reply-toolbar" role="group" aria-label="正文格式">
+      <div class="reply-toolbar" role="group" aria-label="${t('正文格式')}">
         ${tools.map(([cmd, glyph, title]) =>
-          `<button type="button" class="square" data-command="${cmd}" aria-label="${title}" title="${title}">${icon(glyph)}</button>`).join('')}
-        <input type="file" hidden multiple accept="image/png,image/jpeg,image/gif" aria-label="选择图片">
+          `<button type="button" class="square" data-command="${cmd}" aria-label="${t(title)}" title="${t(title)}">${icon(glyph)}</button>`).join('')}
+        <input type="file" hidden multiple accept="image/png,image/jpeg,image/gif" aria-label="${t('选择图片')}">
       </div>
       <div class="reply-link" hidden>
-        <input type="text" aria-label="链接地址" autocomplete="off" placeholder="网址或邮箱地址" maxlength="2048">
-        <button type="button" class="btn compact primary" data-link="apply">应用</button>
-        <button type="button" class="btn compact" data-link="unlink">移除</button>
-        <button type="button" class="square" data-link="close" aria-label="取消链接编辑">${icon('x')}</button>
+        <input type="text" aria-label="${t('链接地址')}" autocomplete="off" placeholder="${t('网址或邮箱地址')}" maxlength="2048">
+        <button type="button" class="btn compact primary" data-link="apply">${t('应用')}</button>
+        <button type="button" class="btn compact" data-link="unlink">${t('移除')}</button>
+        <button type="button" class="square" data-link="close" aria-label="${t('取消链接编辑')}">${icon('x')}</button>
       </div>
-      <div id="replyBody" class="reply-rich" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="replyLabel"></div>
+      <div id="replyBody" class="reply-rich" contenteditable="true" role="textbox" aria-placeholder="${t('输入回复正文，或插入图片')}" aria-multiline="true" aria-labelledby="replyLabel"></div>
       <div class="reply-size" hidden>
-        <label>图片宽度<input type="range" min="1" max="640" aria-label="图片宽度"></label>
+        <label>${t('图片宽度')}<input type="range" min="1" max="640" aria-label="${t('图片宽度')}"></label>
         <output></output>
-        <button type="button" class="square delete" data-remove-image aria-label="移除图片" title="移除图片">${icon('trash-2')}</button>
+        <button type="button" class="square delete" data-remove-image aria-label="${t('移除图片')}" title="${t('移除图片')}">${icon('trash-2')}</button>
       </div>
       <div class="reply-variables">
-        <span class="hint">插入到<span class="reply-target">正文</span></span>
+        <span class="hint reply-target">${t('插入到正文')}</span>
         ${variables.map(([key, text]) =>
-          `<button type="button" class="chip violet" data-variable="{{${key}}}" title="{{${key}}}">${text}</button>`).join('')}
+          `<button type="button" class="chip violet" data-variable="{{${key}}}" title="{{${key}}}">${t(text)}</button>`).join('')}
       </div>
     </div>
-    <p class="hint">可粘贴或插入 PNG、JPG、GIF，点击图片调整宽度。单张最多 2 MB，最多 8 张，合计 4 MB。</p>
+    <p class="hint">${t('可粘贴或插入 PNG、JPG、GIF，点击图片调整宽度。单张最多 2 MB，最多 8 张，合计 4 MB。')}</p>
     <p class="reply-feedback" role="status" hidden></p>`;
   }
 
@@ -77,7 +77,7 @@ const ReplyEditor = (() => {
 
   function imageBudget(body, files = []) {
     const images = body.querySelectorAll('img');
-    if (images.length + files.length > 8) throw Error('正文最多可插入 8 张图片');
+    if (images.length + files.length > 8) throw Error(t('正文最多可插入 8 张图片'));
     let bytes = 0;
     for (const img of images) {
       const url = img.getAttribute('src');
@@ -85,10 +85,10 @@ const ReplyEditor = (() => {
       bytes += (url.length - url.indexOf(',') - 1) * 0.75 - padding;
     }
     for (const file of files) {
-      if (file.size > 2 * MiB) throw Error('单张图片最大为 2 MB');
+      if (file.size > 2 * MiB) throw Error(t('单张图片最大为 2 MB'));
       bytes += file.size;
     }
-    if (bytes > 4 * MiB) throw Error('所有图片合计最多 4 MB');
+    if (bytes > 4 * MiB) throw Error(t('所有图片合计最多 4 MB'));
   }
 
   async function inlineImage(file) {
@@ -100,11 +100,11 @@ const ReplyEditor = (() => {
     if (starts(0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10)) mime = 'image/png';
     else if (starts(0xff, 0xd8, 0xff)) mime = 'image/jpeg';
     else if (/^GIF8[79]a/.test(String.fromCharCode(...header))) mime = 'image/gif';
-    else throw Error('无法识别图片内容，请使用 PNG、JPEG 或 GIF 格式的图片');
+    else throw Error(t('无法识别图片内容，请使用 PNG、JPEG 或 GIF 格式的图片'));
     const src = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
-      reader.onerror = reader.onabort = () => reject(Error('读取图片失败，请重试'));
+      reader.onerror = reader.onabort = () => reject(Error(t('读取图片失败，请重试')));
       reader.readAsDataURL(file.slice(0, file.size, mime));
     });
     const img = new Image();
@@ -112,10 +112,10 @@ const ReplyEditor = (() => {
     try {
       await img.decode();
     } catch {
-      throw Error('无法识别所选图片，请更换文件');
+      throw Error(t('无法识别所选图片，请更换文件'));
     }
     img.width = Math.min(img.naturalWidth, 640);
-    img.alt = '图片';
+    img.alt = t('图片');
     return img.outerHTML;
   }
 
@@ -173,7 +173,7 @@ const ReplyEditor = (() => {
     async function insertImages(files) {
       if (!files.length || session.pending) return;
       session.pending = true;
-      message('正在读取图片…');
+      message(t('正在读取图片…'));
       try {
         imageBudget(body, files);
         const images = await Promise.all(files.map(inlineImage));
@@ -202,7 +202,7 @@ const ReplyEditor = (() => {
       let href = linkInput.value.trim();
       if (/^[^\s:@]+@[^\s:@]+$/.test(href)) href = 'mailto:' + href;
       if (action==='apply' && !linkPattern.test(href)) {
-        message('请填写以 https:// 或 http:// 开头的网址，或完整邮箱地址');
+        message(t('请填写以 https:// 或 http:// 开头的网址，或完整邮箱地址'));
         linkInput.focus();
         return;
       }
@@ -216,13 +216,13 @@ const ReplyEditor = (() => {
 
     subject.addEventListener('focus', () => {
       inSubject = true;
-      target.textContent = '标题';
+      target.textContent = t('插入到标题');
       linkBar.hidden = true;
       sizeBar.hidden = true;
     });
     body.addEventListener('focus', () => {
       inSubject = false;
-      target.textContent = '正文';
+      target.textContent = t('插入到正文');
       linkBar.hidden = true;
     });
     for (const event of ['keyup','pointerup','input','blur']) body.addEventListener(event, remember);
@@ -277,7 +277,7 @@ const ReplyEditor = (() => {
       if (variable) {
         if (!inSubject) return edit('insertText', variable);
         const {selectionStart:start, selectionEnd:end} = subject;
-        if (subject.value.length - (end - start) + variable.length > 300) return message('回复标题最多 300 个字符');
+        if (subject.value.length - (end - start) + variable.length > 300) return message(t('回复标题最多 300 个字符'));
         subject.setRangeText(variable, start, end, 'end');
         subject.dispatchEvent(new Event('input', {bubbles:true}));
         return subject.focus();
@@ -291,10 +291,10 @@ const ReplyEditor = (() => {
   function read(form) {
     const session = sessions.get(form);
     const body = form.querySelector('#replyBody');
-    if (session.pending) throw Error('图片仍在读取中，请稍后保存');
+    if (session.pending) throw Error(t('图片仍在读取中，请稍后保存'));
     if (form.elements.reply_enabled.checked && !body.textContent.trim() && !body.querySelector('img')) {
       body.focus();
-      throw Error('请填写回复正文或插入图片');
+      throw Error(t('请填写回复正文或插入图片'));
     }
     const reply_subject = form.elements.reply_subject.value.trim();
     const html = body.innerHTML;

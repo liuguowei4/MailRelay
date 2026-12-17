@@ -37,6 +37,7 @@ class Account(Input):
     smtp_port: Port = 465
     smtp_security: Security = "ssl"
     enabled: bool = True
+    new_only: bool = Field(default=True, strict=True)
 
     _validate_email = field_validator("email")(email_address)
 

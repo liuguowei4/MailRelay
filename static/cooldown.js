@@ -4,12 +4,16 @@ const Cooldown = (() => {
   const presets = [1, 5, 15, 30, 60, 180, 360, 720, 1440, 2880, 10080];
   const maxMinutes = 365 * 1440;
   const text = '同一收件账号对同一发件人，在冷却期内最多自动回复一次。换主题或命中其他规则时，仍按上次回复时间和本次规则的间隔判断。其他发件人和自动转发不受此限制。';
-  const duration = minutes => minutes >= 2880 && minutes % 1440 === 0
-    ? `${minutes / 1440} 天` : minutes % 60 === 0 ? `${minutes / 60} 小时` : `${minutes} 分钟`;
+  function duration(minutes) {
+    if (minutes >= 2880 && minutes % 1440 === 0) return t('{n} 天', {n: minutes / 1440});
+    if (minutes === 60) return t('1 小时');
+    if (minutes % 60 === 0) return t('{n} 小时', {n: minutes / 60});
+    return minutes === 1 ? t('1 分钟') : t('{n} 分钟', {n: minutes});
+  }
 
   function help(key) {
-    return `<span class="cool-help"><button type="button" class="cool-info" aria-label="什么是回复冷却期" aria-describedby="tip-${key}">${icon('circle-help','small')}</button>
-      <span id="tip-${key}" role="tooltip" hidden>${text}</span></span>`;
+    return `<span class="cool-help"><button type="button" class="cool-info" aria-label="${t('什么是回复冷却期')}" aria-describedby="tip-${key}">${icon('circle-help','small')}</button>
+      <span id="tip-${key}" role="tooltip" hidden>${t(text)}</span></span>`;
   }
 
   // The same definition is available on rule cards, in the editor and in settings.
@@ -62,21 +66,21 @@ const Cooldown = (() => {
   window.addEventListener('resize', closeTips);
 
   function markup(value, global=false) {
-    const label = global ? '默认回复冷却期' : '回复冷却期';
-    const inherited = global ? `跟随环境配置 · ${duration(state.env_cooldown_minutes)}` :
-      `跟随默认 · ${duration(state.cooldown_minutes)}`;
+    const label = global ? t('默认回复冷却期') : t('回复冷却期');
+    const inherited = global ? t('跟随环境配置 · {duration}', {duration: duration(state.env_cooldown_minutes)}) :
+      t('跟随默认 · {duration}', {duration: duration(state.cooldown_minutes)});
     const custom = value != null && !presets.includes(value);
     const selected = custom ? 'custom' : value ?? '';
-    const choices = [['',inherited], ...presets.map(m => [m,duration(m)]), ['custom','自定义…']];
+    const choices = [['',inherited], ...presets.map(m => [m,duration(m)]), ['custom',t('自定义…')]];
     const amount = value ?? (global ? state.env_cooldown_minutes : state.cooldown_minutes);
     const unit = amount % 1440 === 0 && amount >= 2880 ? 1440 : amount % 60 === 0 ? 60 : 1;
     return `<div class="cooldown">
       <div class="row"><div class="cool-label"><label for="coolPreset">${label}</label>${help('field')}</div>
         <select id="coolPreset">${options(choices,selected)}</select></div>
       <div id="coolCustom" hidden>
-        <input id="coolValue" type="number" min="1" step="1" aria-label="自定义冷却时长" required value="${amount/unit}">
-        <select id="coolUnit" aria-label="冷却时间单位">${options([[1,'分钟'],[60,'小时'],[1440,'天']],unit)}</select>
-        <span class="hint">1 分钟至 365 天</span>
+        <input id="coolValue" type="number" min="1" step="1" aria-label="${t('自定义冷却时长')}" required value="${amount/unit}">
+        <select id="coolUnit" aria-label="${t('冷却时间单位')}">${options([[1,t('分钟')],[60,t('小时')],[1440,t('天')]],unit)}</select>
+        <span class="hint">${t('1 分钟至 365 天')}</span>
       </div>
     </div>`;
   }
@@ -98,7 +102,7 @@ const Cooldown = (() => {
     const value = choice==='custom'
       ? Number($('#coolValue',form).value) * Number($('#coolUnit',form).value)
       : Number(choice);
-    if (!Number.isInteger(value) || value<1 || value>maxMinutes) throw Error('冷却期应为 1 分钟至 365 天');
+    if (!Number.isInteger(value) || value<1 || value>maxMinutes) throw Error(t('冷却期应为 1 分钟至 365 天'));
     return value;
   }
   return {duration, help, markup, init, read};

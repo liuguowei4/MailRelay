@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from config import Settings
 import desktop
+from desktop_ui import HealthAlerts, LiveReview
 
 
 class DesktopTests(unittest.TestCase):
@@ -65,6 +66,56 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(desktop.is_dry_run(self.folder))
         (self.folder / desktop.MODE_FILE).write_bytes(b"\xffwrong")
         self.assertTrue(desktop.is_dry_run(self.folder))
+
+    def test_health_alerts_are_per_account_and_reset_on_recovery(self) -> None:
+        events = []
+        alerts = HealthAlerts(events.append)
+        alerts.record(1, "error")
+        alerts.record(1, "error")
+        self.assertFalse(events)
+        for _ in range(4):
+            alerts.record(2, "auth")
+            alerts.record(1, "error")
+        self.assertEqual(events, ["auth", "error"])
+        alerts.record(1, "auth")
+        alerts.record(2, "ok")
+        alerts.record(2, "auth")
+        self.assertEqual(events, ["auth", "error", "auth", "auth"])
+
+    def test_live_review_and_delivery_boundaries(self) -> None:
+        with self.assertLogs(level="WARNING"):
+            service = desktop.LocalService(self.folder, 0)
+        self.addCleanup(service.sock.close)
+        store = service.worker.store
+        for enabled in (True, False):
+            account = store.create_account({
+                "email": f"test{enabled}@example.org", "enabled": enabled,
+                "password_encrypted": service.worker.vault.encrypt("mock"),
+                "imap_host": "imap.example.org", "smtp_host": "smtp.example.org",
+                "imap_port": 993, "smtp_port": 465, "smtp_security": "ssl", "imap_security": "ssl",
+            })
+        store.create_rule({"name": "Dry", "reply_enabled": True, "dry_run": True})
+        store.create_rule({"name": "Off", "enabled": False, "forward_enabled": True, "dry_run": False})
+        store.create_rule({"name": "Both", "reply_enabled": True, "forward_enabled": True, "dry_run": False})
+        store.create_rule({"name": "Inactive", "account_id": account["id"], "reply_enabled": True, "dry_run": False})
+        self.assertEqual(LiveReview.snapshot(service.worker), LiveReview(1, 3, 1, 1, 0, 1))
+        first = store.accounts()[0]
+        store.begin_scan(first["id"], first["scan_generation"], "1", [1, 2], None)
+        self.assertEqual(LiveReview.snapshot(service.worker).pending, 2)
+        service.switch_mode(False)
+        self.assertTrue(all(a["new_only"] and a["baseline_uidnext"] is None for a in store.accounts()))
+        service.switch_mode(True)
+        service.switch_mode(False, new_only=False)
+        self.assertTrue(all(not a["new_only"] for a in store.accounts()))
+
+    def test_live_switch_write_failure_leaves_dry_run_on(self) -> None:
+        with self.assertLogs(level="WARNING"):
+            service = desktop.LocalService(self.folder, 0)
+        self.addCleanup(service.sock.close)
+        with patch.object(Path, "replace", side_effect=PermissionError()), self.assertRaises(PermissionError):
+            service.switch_mode(False)
+        self.assertTrue(desktop.is_dry_run(self.folder))
+        self.assertTrue(service.worker.settings.dry_run)
 
     def test_smoke_test_checks_loopback_only_and_never_opens_browser(self) -> None:
         with self.assertLogs(level="WARNING"), patch("desktop.webbrowser.open") as browser:

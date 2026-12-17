@@ -3,37 +3,41 @@
   <h1>MailRelay</h1>
   <p><strong>Self-hosted email auto-replies and forwarding over IMAP and SMTP</strong></p>
   <p>Preview rules before sending. Run on Windows, from source, or with Docker.</p>
-  <p><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://github.com/liuguowei4/auto-reply-email/releases/latest">Releases</a> · <a href="LICENSE">MIT</a></p>
+  <p><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://github.com/liuguowei4/MailRelay/releases/latest">Releases</a> · <a href="RELEASE_NOTES.md">v1.1.0 release notes</a> · <a href="LICENSE">MIT</a></p>
 </div>
 
 MailRelay checks one or more inboxes for unread mail. A rule can send a reply, forward the message, or do both. Use it to announce a new contact address, set expectations after hours, or route selected inquiries to a colleague. The dashboard, rules and processing history run on your own computer or server.
 
-**[Download for Windows x64](https://github.com/liuguowei4/auto-reply-email/releases/latest/download/MailRelay-Windows-x64.exe)** · [Try a simulation](#try-a-simulation) · [Connect an inbox](#connect-an-inbox-and-go-live) · [Rules and templates](#rules-and-templates) · [Source and Docker](#source-and-docker) · [Troubleshooting](#troubleshooting) · [API and development](#api-and-development)
+**[Download for Windows x64](https://github.com/liuguowei4/MailRelay/releases/latest/download/MailRelay-Windows-x64.exe)** · [Try a simulation](#try-a-simulation) · [Connect an inbox](#connect-an-inbox-and-go-live) · [Rules and templates](#rules-and-templates) · [Backups and upgrades](#backups-and-upgrades) · [Source and Docker](#source-and-docker) · [Troubleshooting](#troubleshooting) · [API and development](#api-and-development)
 
 ## Windows quick start
 
-1. Download **`MailRelay-Windows-x64.exe`** from [Releases](https://github.com/liuguowei4/auto-reply-email/releases/latest) and double-click it. The single executable includes its runtime. You can skip the source archives, Python, Node.js, Docker and `.env` setup.
+1. Download **`MailRelay-Windows-x64.exe`** from [Releases](https://github.com/liuguowei4/MailRelay/releases/latest) and double-click it. The single executable includes its runtime. You can skip the source archives, Python, Node.js, Docker and `.env` setup.
 2. Your default browser opens the dashboard, normally at [http://127.0.0.1:8080](http://127.0.0.1:8080/). If that port is busy, the launcher picks another one. Use the address shown in the launcher or click **Open dashboard**.
-3. **Keep the launcher running and your computer awake and online.** You can minimize the launcher or close the browser tab. Exiting the launcher stops polling. For continuous operation, consider an always-on server.
+3. **Closing the launcher normally leaves MailRelay running in the system tray.** Keep your computer awake and online. Double-click the tray icon to open the dashboard. Right-click for **Show launcher**, **Pause polling**, **Resume polling** or **Quit**. To stop the app, choose **Quit** in the tray or launcher. If the tray is unavailable, the launcher warns you that closing the window stops polling.
 
-The Windows executable is unsigned. Download it from this project's release page and follow your organization's software policy. Use it on a trusted personal computer. Desktop data lives in `%LOCALAPPDATA%\MailRelay\`, separate from source and Docker deployments.
+**Start at sign-in** is off by default. Move the executable to a permanent location before checking this option in the launcher. The next time the current Windows user signs in, MailRelay starts quietly with `--tray` and resumes the previous dry-run or live mode. Clear the checkbox before moving or deleting the executable.
 
-The browser dashboard uses Simplified Chinese. The steps below pair English instructions with the exact labels to look for.
+**Tray alerts** work per mailbox. Authentication failures during polling trigger an immediate alert. Other failures trigger one alert after three consecutive failed checks. Repeated failures of the same kind stay quiet until a successful check resets the counter. See **Accounts** and **Logs** for details.
+
+The Windows executable is unsigned. Download it from this project's release page. To verify it before opening, run `Get-FileHash .\MailRelay-Windows-x64.exe -Algorithm SHA256` in PowerShell and compare the hash with `SHA256SUMS.txt` from the same release. Use it on a trusted personal computer. Desktop data lives in `%LOCALAPPDATA%\MailRelay\`, separate from source and Docker deployments.
 
 ## Try a simulation
 
+**Switch to English.** The dashboard defaults to Simplified Chinese (简体中文). Click the language icon next to the settings gear in the upper right and choose **English**. Your browser remembers this choice for the current site. Only the interface and built-in examples change. Your saved templates, email and other data stay intact.
+
 You can test a rule before connecting a mailbox. Global dry run is on by default, and new rules also start in dry run.
 
-1. Open **Rules (规则配置) → New rule (新建规则)**. Name it `Inquiry receipt`. Select **All mailboxes (全部邮箱)** under **Scope (适用范围)** and enter `inquiry` in **Subject contains (主题包含)**.
-2. Enable **Auto-reply (自动回复)**. Use `Received — {{subject}}` for **Reply subject (回复标题)** and `Hello {{sender_name}}, thanks for getting in touch.` for **Reply body (回复正文)**. Click **Preview reply (预览回复)** to check the layout.
-3. Optionally enable **Forward (自动转发)** to `team@example.org`. Leave **Enabled (启用规则)** and **Dry run (演练模式)** checked. Click **Save rule (保存规则)**.
-4. Go to **Simulate (模拟测试)**, select **Global rules only (仅测试全局规则)** and change **Subject (邮件主题)** to `Product inquiry`. Leave the sender name as Alex. Click **Run simulation (运行模拟)**. Try the different **Header presets (邮件头预设)** below.
+1. Open **Rules → New rule**. Name it `Inquiry receipt`. Select **All mailboxes** under **Scope** and enter `inquiry` in **Subject contains**.
+2. Enable **Auto-reply**. Use `Received — {{subject}}` for **Reply subject** and `Hello {{sender_name}}, thanks for getting in touch.` for **Reply body**. Click **Preview reply** to check the layout.
+3. Optionally enable **Forward** to `team@example.org`. Leave **Enabled** and **Dry run** checked. Click **Save rule**.
+4. Go to **Simulate**, select **Global rules only** and keep the sample subject `Product inquiry` and sender name `Alex`. Click **Run simulation**. Try the different **Header presets** below.
 
 | Header preset | Expected result for the example |
 | --- | --- |
-| Ordinary mail (普通来信) | The subject becomes “Received — Product inquiry”. The reply greets Alex. The forward preview appears if enabled. |
-| Auto-reply (自动回复) or bulk (群发) | The guard skips the whole message and explains why. |
-| Forwarding chain (转发链) | The reply still appears. MailRelay blocks the forward because the sample destination already appears in the chain. |
+| Ordinary mail | The subject becomes “Received — Product inquiry”. The reply greets Alex. The forward preview appears if enabled. |
+| Auto-reply or Bulk | The guard skips the whole message and explains why. |
+| Forwarding chain | The reply still appears. MailRelay blocks the forward because the sample destination already appears in the chain. |
 
 ### Preview, dry run and live delivery
 
@@ -43,17 +47,36 @@ You can test a rule before connecting a mailbox. Global dry run is on by default
 | Scan with global or rule dry run enabled | Real unread mail | No | Yes, including planned actions or skip reasons |
 | Scan with both dry runs off | Real unread mail | Only after checks pass | Yes, one outcome per action |
 
-**Enabling an account includes existing unread mail in INBOX.** MailRelay reads without marking messages as seen, but it records processed messages locally. Changing rules or going live does not replay mail already handled in dry run, skipped or left unmatched. Send a fresh message for each test.
+**New mailboxes default to unread mail arriving after the first successful sync.** That sync skips messages already in INBOX. Clearing **New mail only (recommended)** also includes unprocessed older unread mail, which can trigger many deliveries in live mode. Mailboxes upgraded from earlier versions keep **Includes existing unread mail**.
+
+MailRelay reads messages without marking them as seen. Switching to live mode, widening the scope or editing rules does not replay messages already recorded as dry runs, skipped or unmatched.
 
 ## Connect an inbox and go live
 
 1. **Prepare a mailbox.** Enable IMAP and SMTP with your provider. Obtain an app password or authorization code if required. MailRelay supports password-based authentication. OAuth-only accounts are currently unsupported.
-2. **Test both connections.** Open **Accounts (邮箱账号) → Add mailbox (添加邮箱)**. Choose a preset for Gmail, QQ Mail, NetEase 163, Tencent Exmail or Alibaba Mail, or enter custom hosts and ports. Both protocols require SSL/TLS or STARTTLS with certificate checks. **Test connection (测试连接)** checks both logins without sending a message. Changing the address, host, port or encryption mode requires re-entering credentials.
-3. **Run a real inbox test.** Save and enable the test account while global dry run is on. Send a new message containing `inquiry` in the subject from another address. Leave it unread and click **Check once (立即检查一次)**. Under **Logs (执行日志)**, filter by mailbox, outcome or keyword. Expect two `dry_run` entries if both actions pass.
-4. **Check the scope.** Replace the example destination with an address authorized to receive this mail, or disable forwarding. Review existing unread messages, selected accounts, attachment options and other enabled rules. Edit the intended rule, clear **Dry run (演练模式)** and save.
-5. **Turn off global dry run.** On Windows, click **Enable live sending** in the launcher and confirm. The setting persists across launches. For source and Docker, set `DRY_RUN=false` and restart as described below. Both global and rule dry run must be off for actual delivery.
+2. **Test both connections.** Open **Accounts → Add mailbox**. Choose a preset for Gmail, QQ Mail, NetEase 163, Tencent Exmail or Alibaba Mail, or enter custom hosts and ports. Both protocols require SSL/TLS or STARTTLS with certificate checks. **Test connection** checks both logins without sending a message. Changing the address, host, port or encryption mode requires re-entering credentials.
+3. **Wait for the first sync.** Leave global dry run and **New mail only (recommended)** on. Enable the account and click **Save mailbox**. Click **Check once** and wait for **New mail only · Awaiting first sync** to change to **New mail only**. Testing the connection alone does not sync the inbox.
+4. **Run a real inbox test.** Send a new message containing `inquiry` in the subject from another address. Leave it unread and click **Check once** again. Under **Logs**, filter by mailbox, outcome or keyword. Expect two `dry_run` entries if both actions pass.
+5. **Check the scope.** Replace the example destination with an address authorized to receive this mail, or disable forwarding. Review reply content, selected accounts, attachment options and other enabled rules. Edit the intended rule, clear **Dry run** and save.
 
-To stop sending, click **Use dry run** in the launcher or disable the rule or mailbox. **Pause (暂停)** affects scheduled checks only. Manual checks still work, and restarting the service resumes scheduled polling. A message already in progress may finish sending.
+### Turn off global dry run
+
+Both global and rule dry run must be off for actual delivery.
+
+**For source and Docker**, set `DRY_RUN=false` in `.env` and restart as described below. Each mailbox keeps its own scope and sync starting point.
+
+**For the Windows executable**, click **Enable live sending** in the launcher. The **Before going live** dialog shows enabled mailbox and rule counts, how many rules can reply or forward, and an estimate of unprocessed unread messages at the last check. It includes older mail and shows a lower bound if any mailbox lacks a count. Actual deliveries depend on your rules and safeguards.
+
+The Windows confirmation applies your selection to **all existing mailboxes, including disabled ones**. It replaces individual choices and persists across restarts. Both options preserve deduplication records.
+
+| Option in the launcher | What happens next |
+| --- | --- |
+| New mail after the next successful sync (recommended, default) | Each mailbox gets a fresh starting point. After confirming, run a check and wait for a successful sync before sending a new unread test message. |
+| Include existing unread mail | The next scan can process older unread messages that MailRelay has never handled. Review the inbox first, as this can trigger many deliveries. |
+
+Select **I checked reply content and forwarding destinations** and click **Enable**.
+
+To stop sending, click **Use dry run** in the launcher or disable the rule or mailbox. **Pause** affects scheduled checks only. Manual checks still work, and restarting the service resumes scheduled polling. A message already in progress may finish sending.
 
 ## Rules and templates
 
@@ -83,13 +106,37 @@ The editor supports bold, italics, underlining, lists, links and horizontal divi
 ### Cooldowns and loop prevention
 
 - **One timer per receiving account and sender address.** With the default 24-hour cooldown, replying to Alex at 10 am prevents another automatic reply to Alex until 10 am the next day, even if the subject changes. Other senders and forwarding remain unaffected by that timer.
-- **Adjust the interval.** Open **Settings (运行设置)** for the default or set **Reply cooldown (回复冷却期)** on a rule, from one minute to 365 days. Changes take effect on save. Rules share the last reply timestamp and apply the current rule's interval. Simulations and dry runs check the limits without consuming them.
+- **Adjust the interval.** Open **Settings** for the default or set **Reply cooldown** on a rule, from one minute to 365 days. Changes take effect on save. Rules share the last reply timestamp and apply the current rule's interval. Simulations and dry runs check the limits without consuming them.
 - **Filter unwanted mail.** Guards inspect headers including `Auto-Submitted`, `X-Auto-Response-Suppress` and `Precedence`. They filter automated responses, bounces, mail from configured accounts, common system addresses and unsubscribe signals. Forwarding excludes the receiving account, original sender, recognized original recipients and addresses already in the forwarding chain.
 - **Limit outbound volume.** Each account defaults to five attempts per rolling minute and 50 per rolling hour. A reply plus a forward costs two attempts. Actions over the limit are skipped and logged.
 
+## Backups and upgrades
+
+### Export and restore an encrypted backup
+
+**Backups contain mailbox credentials. Anyone with admin access can choose their own passphrase and export those credentials.** Use the Windows executable only on a trusted personal computer. For shared or remote access, deploy from source or Docker with a strong random `ADMIN_TOKEN`, an HTTPS reverse proxy and restricted access.
+
+1. Open **Settings → Configuration backup → Export**. Enter and confirm a separate passphrase of 12–256 characters and click **Download backup**. Store the `.mrb` file and passphrase separately. A lost passphrase makes the backup unreadable.
+2. On an instance with **no mailboxes or rules**, open **Settings → Configuration backup → Restore**. Select a trusted `.mrb` file, enter the original backup passphrase and click **Restore backup**. Each archive supports up to 16 MiB, 5,000 mailboxes and 5,000 rules.
+3. Restoring replaces the default cooldown and encrypts credentials with the destination's key. Every mailbox starts disabled with **New mail only** on. All rules start in dry run. Review rules, templates, forwarding addresses and global mode, then enable mailboxes individually. Wait for each first sync before testing.
+
+The `.mrb` file uses AES-256-GCM with a key derived from the backup passphrase. It includes mailbox settings and credentials, rules, templates, embedded images and the default cooldown. It excludes messages, logs, deduplication and cooldown history, sync progress, the master key and environment variables. Stop the old instance before enabling mail on another machine to avoid duplicate processing.
+
+### Upgrade to v1.1.0
+
+Read the [release notes](RELEASE_NOTES.md). **Live sending stays enabled across upgrades.** If you want to review settings first, switch to dry run before upgrading. Quit the old app or stop the service. Back up the entire data directory or volume and keep a separate copy of the key.
+
+| Deployment | How to update |
+| --- | --- |
+| Windows executable | Keep `%LOCALAPPDATA%\MailRelay\` intact. Replace the executable at the same path and launch it under the same Windows user. |
+| Source | Keep `.env` and the data directory. Update the code and rerun the startup script. |
+| Docker | Keep the original Compose project name and data volume. Update the code and run `docker compose up -d --build`. If your folder changed, use `docker compose -p ORIGINAL_PROJECT_NAME up -d --build` with the previous project name. |
+
+Startup updates the database automatically. No `.mrb` import is needed. Reload the dashboard, verify the version under **Settings → Configuration backup**, and check each mailbox's scope and each rule's dry-run setting.
+
 ## Source and Docker
 
-Download the [source](https://github.com/liuguowei4/auto-reply-email) and open the project root. Choose one method below. Run one instance and one Uvicorn worker per data directory. Both methods default to [http://127.0.0.1:8080](http://127.0.0.1:8080/).
+Download the [source](https://github.com/liuguowei4/MailRelay) and open the project root. Choose one method below. Run one instance and one Uvicorn worker per data directory. Both methods default to [http://127.0.0.1:8080](http://127.0.0.1:8080/).
 
 ### Run from source
 
@@ -132,19 +179,19 @@ Optionally copy [.env.example](.env.example) to `.env`. Source deployments give 
 | `MAX_PER_MINUTE` / `MAX_PER_HOUR` | 5 / 50 | Rolling limits shared by replies and forwards for each account |
 | `SENDER_WHITELIST` | Empty | Comma-separated exact addresses exempt only from system and marketing filters |
 
-### Storage and backups
+### Local storage and keys
 
 - MailRelay stores passwords and authorization codes as Fernet ciphertext in `mailrelay.sqlite3`. Rules, images, addresses, subjects and dry-run previews remain readable. Logs are retained until manually removed. Restrict access to the data directory and keep `.env`, keys, databases and real mail logs out of public repositories.
 - Stop the service before copying the whole data directory. Back up the key separately and retain the original `MASTER_KEY` if set. Losing it prevents credential decryption. To generate your own key before first launch with dependencies installed, run `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
-- Back up before upgrading. Startup adds missing columns to older databases. Existing plain-text templates retain their original contents until edited and saved in the rich editor. Reload the dashboard after updating. Deleting an account removes its scoped rules, deduplication records and cooldowns. Historical logs retain the mailbox address.
-- For remote use, deploy from source or with Docker. Set a strong random `ADMIN_TOKEN` and use an HTTPS reverse proxy. Preserve the original Host, forward the correct scheme and limit trusted proxy sources. Use token protection on shared computers too.
+- Existing plain-text templates retain their original contents until edited and saved in the rich editor. Deleting an account removes its scoped rules, deduplication records and cooldowns. Historical logs retain the mailbox address.
+- When using an HTTPS reverse proxy, preserve the original Host, forward the correct scheme and limit trusted proxy sources.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
 | Login fails | Check IMAP and SMTP access, the app password, hosts, ports and encryption modes. OAuth-only accounts are unsupported. |
-| Connection works but no reply arrives | Check **Logs (执行日志)** and both dry-run settings. Send fresh, ordinary mail from another address and leave it unread. Previously processed or skipped mail is not replayed. |
+| Connection works but no reply arrives | Check **Logs** and both dry-run settings. Wait for **Awaiting first sync** to disappear. Send fresh, ordinary mail from another address and leave it unread. Previously processed or skipped mail is not replayed. |
 | A conversation still has its old subject | Some mail clients group replies under the first subject. Open the individual reply to see its actual subject. |
 | A forward is blocked | Check the sender, recipients and forwarding history. Aliases are not merged automatically, and upstream systems may rewrite headers. |
 | Sending failed | Verify delivery with the provider or recipient before resending manually. SMTP can accept a message and disconnect before confirming. |
@@ -157,19 +204,23 @@ See [OpenAPI JSON](http://127.0.0.1:8080/api/openapi.json) on the running instan
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/overview` | Polling state, daily and hourly totals, provider presets and limits |
+| `GET /api/overview` | `version`, `desktop`, global `dry_run`, polling state, daily and hourly totals, presets and limits |
 | `PUT /api/settings/cooldown` | Set the default with `{"cooldown_minutes":30}`. Pass `null` as the field value to restore the environment default. |
+| `POST /api/settings/backup/export` | Send JSON with only `passphrase`. Returns the encrypted `.mrb` file. |
+| `POST /api/settings/backup/import` | Send JSON with `passphrase` and `backup` (the complete file text). Returns `accounts` and `rules` counts, or 409 if mailboxes or rules already exist. |
 | `POST /api/worker/{pause,resume,scan}` | Pause, resume or queue a scan. A concurrent scan request returns 409. |
 | `GET/POST /api/accounts`, `GET/PUT/PATCH/DELETE /api/accounts/{id}` | Manage accounts and toggle polling |
 | `POST /api/accounts/test` | Probe both connections. Use `?account_id=1` and a blank password to reuse credentials for unchanged connection settings. |
 | `GET/POST /api/rules`, `GET/PUT/PATCH/DELETE /api/rules/{id}` | Manage rules. Add `?summary=true` to omit bodies and images. Both rule and account PATCH accept `{"enabled":false}`. |
-| `POST /api/rules/preview`, `POST /api/rules/simulate` | Preview a draft or simulate stored rules without sending |
+| `POST /api/rules/preview`, `POST /api/rules/simulate` | Preview a draft or simulate stored rules without sending. Use `?lang=en` on preview for an English sample. The default is `zh-CN`. |
 | `GET /api/logs` | Filter by `action`, `account_id` or `search` and paginate with `limit` and `offset` |
+
+New accounts default to `new_only=true`. Omitting the field on PUT preserves its value. Account responses include `baseline_ready` to indicate a starting point for new mail and `pending_unread` for unprocessed unread messages at the last check, including older mail. The count is `null` when unknown.
 
 These Bash examples preview a draft without saving it and simulate the “Inquiry receipt” rule above.
 
 ~~~sh
-curl -sS http://127.0.0.1:8080/api/rules/preview \
+curl -sS 'http://127.0.0.1:8080/api/rules/preview?lang=en' \
   -H 'Content-Type: application/json' \
   -d '{"reply_subject":"Received — {{subject}}","reply_format":"html","reply_template":"<b>Hello {{sender_name}}!</b>"}'
 
@@ -185,7 +236,9 @@ Rules accept `cooldown_minutes` as an integer or `null` to inherit the default. 
 ### Project structure and tests
 
 ~~~text
-desktop.py    Windows launcher
+desktop.py    Windows process and local service
+desktop_ui.py Launcher, live mode review and alerts
+windows_tray.py  System tray and sign-in startup
 main.py       FastAPI, access controls and background task lifecycle
 config/       Environment, provider presets and the Fernet key
 storage/      SQLite schema, migrations and transactions
@@ -202,6 +255,12 @@ Run these commands in the source environment. On Windows, replace `.venv/bin/pyt
 .venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m unittest discover -v
 .venv/bin/python -m unittest tests.test_worker tests.test_mailer -v
+~~~
+
+Optionally, run the offline tests for the language switch and server messages with Node.js 22+. No npm dependencies are needed.
+
+~~~sh
+node --test tests/i18n.test.cjs tests/server-messages.test.cjs
 ~~~
 
 Regenerate assets only when changing Tailwind classes or adding icons. Update the [icon list](scripts/assets.cjs) as needed, then run the following commands.
