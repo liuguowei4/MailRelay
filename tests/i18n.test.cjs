@@ -53,7 +53,7 @@ test('static and dynamically rendered Chinese labels have English entries', () =
   view.setLanguage('en');
   const check = key => assert.doesNotMatch(view.t(key), /\p{Script=Han}/u, key);
   for (const [,key] of read('index.html').matchAll(/data-(?:i18n|label)="([^"]+)"/g)) check(key);
-  for (const file of ['app.js','editor.js','cooldown.js','backups.js']) {
+  for (const file of ['app.js','editor.js','cooldown.js','backups.js','schedule.js']) {
     for (const [,key] of read(file).matchAll(/'([^'\n]*\p{Script=Han}[^'\n]*)'/gu)) {
       // Language choices always use their native names.
       if (key !== '简体中文' && !key.includes('${')) check(key.replaceAll('\\n','\n'));

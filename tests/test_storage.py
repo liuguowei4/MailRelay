@@ -118,6 +118,7 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(old, {
             "id": 7, "name": "测试", "reply_template": body, "reply_enabled": True, "dry_run": False,
             "enabled": True, "reply_subject": "", "reply_format": "text", "cooldown_minutes": None,
+            "date_start": "", "date_end": "", "weekdays": [],
         })
         edited = store.update_rule(7, {"reply_subject": "通知", "reply_format": "html", "cooldown_minutes": 90})
         self.assertEqual(Store(legacy).rule(7), edited)

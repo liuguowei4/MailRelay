@@ -1,0 +1,45 @@
+#protection > .row .muted, #protection h2 { display: flex; align-items: center; gap: 9px }
+#protection > .row .muted .icon, .cooldown-card h2 > .icon { color: var(--accent) }
+#protection h2 { flex-wrap: wrap; row-gap: 4px }
+.sender-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+.sender-card { min-width: 0 }
+.sender-card .dot { width: 8px; height: 8px; color: #e05a68 }
+.sender-card[data-list=allow] .dot { color: #13a977 }
+.sender-card > .muted, .cooldown-card .section > .muted { margin-top: 8px }
+.sender-items { max-height: 210px; margin-top: 16px; overflow: auto; border-top: 1px solid var(--line) }
+.sender-items > .muted { padding: 15px 0 0; text-align: center }
+.sender-items > .row { min-height: 43px; padding: 4px 2px; font-size: 13px; flex-wrap: wrap; row-gap: 3px }
+.sender-items > .row + .row { border-top: 1px solid #edf0f6 }
+.sender-items .row > span:first-child { overflow-wrap: anywhere; flex: 1; min-width: 100px }
+.sender-items .chip { white-space: normal }
+#cooldownFilters {
+  display: grid; align-items: end; gap: 12px;
+  grid-template-columns: 1fr 1.2fr 1fr auto; margin-top: 16px;
+}
+#cooldownFilters .btn { min-height: 40px }
+#cooldownFilters select:disabled { cursor: default; background-color: #f8fafc; color: var(--muted) }
+.cooldown-results > .muted { border-top: 1px solid var(--line); padding: 26px 16px; text-align: center }
+.cooldown-results .section { border-top: 1px solid var(--line); flex-wrap: wrap; padding-block: 14px }
+.cooldown-results .section .row { white-space: nowrap }
+.cooldown-results th:last-child, .cooldown-results td:last-child { text-align: right }
+.cooldown-results td:nth-child(-n+2) { white-space: normal; overflow-wrap: anywhere; max-width: 200px }
+.cooldown-results td:nth-child(4) { font-variant-numeric: tabular-nums }
+@media(max-width: 950px) {
+  #cooldownFilters { grid-template-columns: 1fr 1fr }
+  .cooldown-results th, .cooldown-results td { padding-inline: 12px }
+}
+@media(max-width: 767px) {
+  .sender-lists { grid-template-columns: minmax(0, 1fr) }
+  .cooldown-results thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .cooldown-results table, .cooldown-results tbody { display: block }
+  .cooldown-results tr { display: grid; gap: 8px; padding: 16px; border-top: 1px solid var(--line) }
+  .cooldown-results td, .cooldown-results td:nth-child(-n+2) { padding: 0; border: 0; max-width: none; text-align: right }
+  .cooldown-results td::before { content: attr(data-title); float: left; padding-right: 8px; color: var(--muted) }
+  .cooldown-results td:last-child::before { content: none }
+  .cooldown-results td:last-child .btn { width: 100%; min-height: 36px }
+}
+@media(max-width: 520px) {
+  #cooldownFilters { grid-template-columns: minmax(0, 1fr) }
+  #protection h2 { font-size: 16px; gap: 6px }
+  .sender-card .row { flex-wrap: wrap }
+}

@@ -7,7 +7,7 @@ from config import Settings
 from engine import loop_guard, rule_engine
 from engine.replies import Reply, prepare_reply
 from mailer import AuthenticationError, Mail, MailError, smtp_client
-from storage import Store
+from storage import Store, automation
 
 
 @dataclass(frozen=True)
@@ -22,16 +22,20 @@ class Processor:
         self.store = store
         self.settings = settings
 
-    def process(self, account: dict | None, mail: Mail, *, simulate: bool = False) -> dict:
+    def process(
+        self, account: dict | None, mail: Mail, *, simulate: bool = False, simulated_at: datetime | None = None,
+    ) -> dict:
         cfg = self.settings
-        now = datetime.now(cfg.timezone)
+        # Simulate the rule clock only. Cooldowns and send limits always use real time.
+        now = simulated_at if simulate and simulated_at is not None else datetime.now(cfg.timezone)
         account_id = account["id"] if account else None
         address = account["email"] if account else ""
         if not simulate and not account:
             raise ValueError("缺少收件账号")
 
         accounts = self.store.accounts()
-        blocked = loop_guard.block_reason(mail, [a["email"] for a in accounts], cfg.whitelist)
+        policy = automation.sender_policy(self.store, mail.sender_email)
+        blocked = loop_guard.block_reason(mail, [a["email"] for a in accounts], cfg.whitelist, policy)
         rule = None
         results: list[Outcome] = []
 
@@ -128,6 +132,7 @@ class Processor:
         return {
             "rule": rule["name"] if rule else None,
             "blocked": blocked,
+            "sender_policy": policy,
             "outcomes": [asdict(item) for item in results],
             **({"auth_failed": True} if auth_failed else {}),
             **(rendered or Reply("", "")).preview(),

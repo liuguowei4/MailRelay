@@ -108,7 +108,18 @@ body:has(dialog[open]) { overflow: hidden }
 .reply-preview .hint { margin-bottom: 12px }
 dialog:has(#ruleForm) { width: min(670px, 94vw) }
 #ruleForm .dialogfoot, #ruleForm .dialoghead { z-index: 3 }
-.rule-conditions[open] summary svg { transform: rotate(180deg) }
+.rule-conditions[open] > summary svg { transform: rotate(180deg) }
+.schedule-label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #475569 }
+.schedule summary b { flex: none }
+.schedule summary .tool { white-space: normal; text-align: right }
+.week-presets { display: flex; gap: 4px; margin: 4px 0 10px }
+.week-days { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 6px }
+.week button { border: 1px solid var(--line); border-radius: 7px; padding: 7px 0; color: #475569; font-size: 13px }
+.week-presets button { border-color: transparent; padding: 4px 10px }
+.week button:hover { border-color: #a5b4fc }
+.week [aria-pressed=true] { background: #eef2ff; border-color: #c7d2fe; color: #4338ca; font-weight: 600 }
+.week-presets [aria-pressed=true] { border-color: transparent }
+.schedule input, #simulation input { min-width: 0 }
 .rule-conditions summary { cursor: pointer }
 .rule-conditions .tool { padding-block: 1px }
 .cool-label { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; white-space: nowrap }
@@ -169,4 +180,12 @@ html:lang(en) #coolCustom select { width: 105px }
   .header-tools { gap: 4px }
   header #mode .icon { display: none }
 }
-@media(max-width:380px){ .tab .icon { display: none } .split { grid-template-columns: 1fr } }
+@media(max-width:530px){
+  #tabs { gap: 12px }
+  .tab { flex-direction: column; gap: 5px; font-size: 12px; padding-block: 8px }
+  .week-days { gap: 3px }
+  .week button { font-size: 12px }
+  .week-presets button { padding-inline: 6px }
+  .schedule .split { grid-template-columns: 1fr }
+}
+@media(max-width:380px){ .split { grid-template-columns: 1fr } }

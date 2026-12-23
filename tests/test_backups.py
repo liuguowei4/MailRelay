@@ -1,6 +1,7 @@
 """Backup API integration tests with isolated stores and no lifespan or network."""
 import asyncio
 import json
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -31,6 +32,18 @@ RULE = {
     "forward_enabled": True, "forward_to": "sales@example.org", "include_attachments": True,
     "cooldown_minutes": 17, "dry_run": False,
 }
+TEMPLATE = {
+    "name": "Support 回执", "reply_subject": RULE["reply_subject"], "reply_format": "html",
+    "reply_template": RULE["reply_template"],
+}
+SENDERS = [
+    {"kind": "block", "pattern": "@blocked.example.org"},
+    {"kind": "allow", "pattern": "noreply@example.net"},
+]
+SCHEDULE = {
+    "date_start": "2026-12-21", "date_end": "2027-01-04", "weekdays": [1, 5, 7],
+    "time_start": "21:00", "time_end": "06:00",
+}
 
 
 class BackupTests(unittest.IsolatedAsyncioTestCase):
@@ -45,8 +58,8 @@ class BackupTests(unittest.IsolatedAsyncioTestCase):
         return client, app.state.worker
 
     def setUp(self) -> None:
-        self.source, self.original = self.instance(cooldown_hours=3)
-        self.target, self.restored = self.instance()
+        self.source, self.original = self.instance(cooldown_hours=3, whitelist=("source-env@example.net",))
+        self.target, self.restored = self.instance(whitelist=("target-env@example.net",))
 
     async def populate(self) -> None:
         account = await self.source.post("/api/accounts", json=ACCOUNT)
@@ -68,6 +81,131 @@ class BackupTests(unittest.IsolatedAsyncioTestCase):
 
     async def restore(self, file: str, phrase: str = PHRASE) -> httpx.Response:
         return await self.target.post(IMPORT, json={"passphrase": phrase, "backup": file})
+
+    async def test_complete_v110_payload_keeps_scope_without_new_restrictions(self) -> None:
+        # Freeze the complete v1.1.0 snapshot shape independently of the current exporter.
+        rule = {
+            **RULE, "account_id": 73, "sender_contains": "", "sender_regex": "",
+            "subject_contains": "", "body_contains": "", "time_start": "19:00", "time_end": "08:00",
+            "include_body": True, "enabled": True,
+        }
+        payload = {"accounts": [{**ACCOUNT, "id": 73}], "rules": [rule], "cooldown_minutes": 75}
+        file = await asyncio.to_thread(backups._seal, json.dumps(payload, ensure_ascii=False).encode(), PHRASE)
+        response = await self.restore(file.decode("ascii"))
+        self.assertEqual(response.json(), {"accounts": 1, "rules": 1})
+        store = self.restored.store
+        account, = store.accounts()
+        saved, = store.rules()
+        self.assertEqual(saved, {
+            **rule, "id": saved["id"], "account_id": account["id"], "dry_run": True,
+            "date_start": "", "date_end": "", "weekdays": [],
+        })
+        self.assertNotEqual(account["id"], 73)
+        self.assertFalse(account["enabled"])
+        self.assertTrue(account["new_only"])
+        self.assertEqual(store.default_cooldown_minutes(), 75)
+        self.assertEqual((await self.target.get("/api/templates")).json(), [])
+        self.assertEqual((await self.target.get("/api/senders")).json()["entries"], [])
+
+    async def test_v120_portable_settings_exclude_environment_and_delivery_state(self) -> None:
+        account = (await self.source.post("/api/accounts", json=ACCOUNT)).json()
+        aid = account["id"]
+        rule = {**RULE, **SCHEDULE, "account_id": aid}
+        self.assertEqual((await self.source.post("/api/rules", json=rule)).status_code, 201)
+        self.assertEqual((await self.source.post("/api/templates", json=TEMPLATE)).status_code, 201)
+        for entry in SENDERS:
+            self.assertEqual((await self.source.post("/api/senders", json=entry)).status_code, 201)
+
+        store = self.original.store
+        self.assertTrue(store.claim(aid, "source-uidvalidity", 42))
+        now = time.time()
+        for sender in ("active@example.net", "cleared@example.net"):
+            self.assertEqual(store.check_limits(aid, sender, "replied", now, 3600, 5, 50, reserve=True), "")
+        clear = {"account_id": aid, "sender": "cleared@example.net", "last_reply_at": now}
+        self.assertEqual((await self.source.post("/api/cooldowns/clear", json=clear)).status_code, 204)
+        self.assertEqual((await self.source.get("/api/cooldowns")).json()["total"], 1)
+
+        archive = await self.export()
+        payload = await asyncio.to_thread(backups._open, archive, PHRASE)
+        for local in (b"source-env@", b"active@", b"cleared@", b"source-uidvalidity", b"last_reply_at"):
+            self.assertNotIn(local, payload)
+        data = json.loads(payload)
+        self.assertEqual(set(data), {"accounts", "rules", "templates", "senders", "cooldown_minutes"})
+        self.assertEqual(data["templates"], [TEMPLATE])
+        self.assertEqual(data["senders"], SENDERS)
+        self.assertEqual(data["rules"][0]["weekdays"], SCHEDULE["weekdays"])
+
+        response = await self.restore(archive)
+        self.assertEqual(response.json(), {"accounts": 1, "rules": 1, "templates": 1, "senders": 2})
+        restored, = self.restored.store.rules()
+        for key, value in SCHEDULE.items():
+            self.assertEqual(restored[key], value)
+        self.assertTrue(restored["dry_run"])
+        template, = (await self.target.get("/api/templates")).json()
+        self.assertEqual(template, {**TEMPLATE, "id": template["id"]})
+        senders = (await self.target.get("/api/senders")).json()
+        self.assertEqual(senders["environment"], ["target-env@example.net"])
+        self.assertCountEqual([(s["kind"], s["pattern"]) for s in senders["entries"]],
+                              [(s["kind"], s["pattern"]) for s in SENDERS])
+        with self.restored.store._connect() as db:
+            for table in ("reply_cooldowns", "send_reservations", "processed_messages"):
+                self.assertEqual(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0)
+
+    async def test_template_or_sender_alone_prevents_restore_and_late_failure_rolls_back(self) -> None:
+        await self.populate()
+        await self.source.post("/api/templates", json=TEMPLATE)
+        await self.source.post("/api/senders", json=SENDERS[0])
+        archive = await self.export()
+        store = self.restored.store
+        store.set_default_cooldown_minutes(45)
+        for path, payload in (("/api/templates", {**TEMPLATE, "name": "local"}), ("/api/senders", SENDERS[1])):
+            existing = (await self.target.post(path, json=payload)).json()
+            before = (await self.target.get(path)).json()
+            self.assertEqual((await self.restore(archive)).status_code, 409)
+            self.assertEqual((await self.target.get(path)).json(), before)
+            self.assertFalse(store.accounts())
+            self.assertFalse(store.rules())
+            self.assertEqual((await self.target.delete(f"{path}/{existing['id']}")).status_code, 204)
+
+        with store._connect() as db:
+            db.execute("CREATE TRIGGER reject_sender BEFORE INSERT ON senders BEGIN SELECT RAISE(ABORT, 'test'); END")
+        self.assertEqual((await self.restore(archive)).status_code, 500)
+        self.assertFalse(store.accounts())
+        self.assertFalse(store.rules())
+        self.assertEqual((await self.target.get("/api/templates")).json(), [])
+        self.assertEqual((await self.target.get("/api/senders")).json()["entries"], [])
+        self.assertEqual(store.default_cooldown_minutes(), 45)
+
+    async def test_incomplete_or_ambiguous_v120_configuration_rejected_atomically(self) -> None:
+        await self.populate()
+        data = json.loads(await asyncio.to_thread(backups._open, await self.export(), PHRASE))
+        rule = {**data["rules"][0], **SCHEDULE}
+        data.update(rules=[rule], templates=[TEMPLATE], senders=SENDERS)
+        for invalid in [
+            {k: v for k, v in data.items() if k != "senders"},
+            {k: v for k, v in data.items() if k != "templates"},
+            {k: v for k, v in data.items() if k not in {"templates", "senders"}},
+            *({**data, "rules": [{k: v for k, v in rule.items() if k != missing}]}
+              for missing in ("date_start", "date_end", "weekdays")),
+            {**data, "rules": [{**rule, "weekdays": [True, 5]}]},
+            {**data, "rules": [{**rule, "date_end": "2026-12-20"}]},
+            {**data, "templates": [{k: v for k, v in TEMPLATE.items() if k != "reply_format"}]},
+            {**data, "templates": [TEMPLATE, {**TEMPLATE, "name": TEMPLATE["name"].upper()}]},
+            {**data, "senders": [{"pattern": "@example.org"}]},
+            {**data, "senders": [*SENDERS, {"kind": "allow", "pattern": SENDERS[0]["pattern"].upper()}]},
+            {**data, "environment": ["source-env@example.net"]},
+            {**data, "reply_cooldowns": []},
+        ]:
+            with patch.object(backups, "_open", return_value=json.dumps(invalid).encode()):
+                response = await self.restore("test")
+            self.assertEqual(response.status_code, 422)
+            self.assertNotIn(ACCOUNT["password"], response.text)
+            self.assertNotIn(SENDERS[0]["pattern"], response.text)
+        self.assertFalse(self.restored.store.accounts())
+        self.assertFalse(self.restored.store.rules())
+        self.assertIsNone(self.restored.store.default_cooldown_minutes())
+        self.assertEqual((await self.target.get("/api/templates")).json(), [])
+        self.assertEqual((await self.target.get("/api/senders")).json()["entries"], [])
 
     async def test_cross_key_restore_remaps_scope_and_enforces_safe_defaults(self) -> None:
         await self.populate()

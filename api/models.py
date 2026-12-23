@@ -1,5 +1,7 @@
 import re
+from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
@@ -89,6 +91,9 @@ class Rule(ReplyTemplate):
     subject_contains: Pattern = ""
     subject_regex: Pattern = ""
     body_contains: str = Field(default="", max_length=2000)
+    date_start: str = ""
+    date_end: str = ""
+    weekdays: list[int] = Field(default_factory=list, description="ISO weekdays (Monday=1, Sunday=7), [] for all")
     time_start: str = ""
     time_end: str = ""
     reply_enabled: bool = False
@@ -99,6 +104,16 @@ class Rule(ReplyTemplate):
     include_attachments: bool = False
     dry_run: bool = True
     enabled: bool = True
+
+    @field_validator("weekdays", mode="before")
+    @classmethod
+    def validate_weekdays(cls, value: object) -> list[int]:
+        # Reject booleans, floats and strings before integer coercion.
+        if (not isinstance(value, list) or len(value) > 7
+                or any(type(day) is not int or not 1 <= day <= 7 for day in value)
+                or len(set(value)) != len(value)):
+            raise ValueError("星期应为 1 到 7 之间不重复的整数")
+        return sorted(value)
 
     @model_validator(mode="after")
     def check(self) -> Self:
@@ -117,6 +132,7 @@ class Rule(ReplyTemplate):
 
 class Simulation(Input):
     account_id: RecordID | None = None
+    simulated_at: str = Field(default="", description="Local YYYY-MM-DDTHH:mm in the server's configured timezone")
     sender_email: str
     sender_name: str = Field(default="", max_length=200)
     subject: str = Field(default="", max_length=1000)
@@ -126,6 +142,23 @@ class Simulation(Input):
     )
 
     _validate_email = field_validator("sender_email")(email_address)
+
+    def local_time(self, timezone: ZoneInfo) -> datetime:
+        if not self.simulated_at:
+            return datetime.now(timezone)
+        try:
+            wall = datetime.fromisoformat(self.simulated_at)
+            if wall.tzinfo is not None or wall.isoformat(timespec="minutes") != self.simulated_at:
+                raise ValueError
+            # Choose the first occurrence of a repeated hour. A skipped hour
+            # cannot survive the UTC round trip, so reject it explicitly.
+            local = wall.replace(tzinfo=timezone, fold=0)
+            actual = local.astimezone(UTC).astimezone(timezone)
+        except (OverflowError, ValueError):
+            raise ValueError("请填写有效的模拟时间，格式为 YYYY-MM-DDTHH:mm") from None
+        if actual != local:
+            raise ValueError("该模拟时间在当前时区不存在")
+        return local
 
     @field_validator("headers")
     @classmethod

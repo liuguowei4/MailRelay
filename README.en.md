@@ -3,12 +3,12 @@
   <h1>MailRelay</h1>
   <p><strong>Self-hosted email auto-replies and forwarding over IMAP and SMTP</strong></p>
   <p>Preview rules before sending. Run on Windows, from source, or with Docker.</p>
-  <p><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://github.com/liuguowei4/MailRelay/releases/latest">Releases</a> · <a href="RELEASE_NOTES.md">v1.1.0 release notes</a> · <a href="LICENSE">MIT</a></p>
+  <p><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://github.com/liuguowei4/MailRelay/releases/latest">Releases</a> · <a href="RELEASE_NOTES.md">v1.2.0 release notes</a> · <a href="LICENSE">MIT</a></p>
 </div>
 
 MailRelay checks one or more inboxes for unread mail. A rule can send a reply, forward the message, or do both. Use it to announce a new contact address, set expectations after hours, or route selected inquiries to a colleague. The dashboard, rules and processing history run on your own computer or server.
 
-**[Download for Windows x64](https://github.com/liuguowei4/MailRelay/releases/latest/download/MailRelay-Windows-x64.exe)** · [Try a simulation](#try-a-simulation) · [Connect an inbox](#connect-an-inbox-and-go-live) · [Rules and templates](#rules-and-templates) · [Backups and upgrades](#backups-and-upgrades) · [Source and Docker](#source-and-docker) · [Troubleshooting](#troubleshooting) · [API and development](#api-and-development)
+**[Download for Windows x64](https://github.com/liuguowei4/MailRelay/releases/latest/download/MailRelay-Windows-x64.exe)** · [Try a simulation](#try-a-simulation) · [Connect an inbox](#connect-an-inbox-and-go-live) · [Rules and templates](#rules-and-templates) · [Protection](#protection) · [Backups and upgrades](#backups-and-upgrades) · [Source and Docker](#source-and-docker) · [Troubleshooting](#troubleshooting) · [API and development](#api-and-development)
 
 ## Windows quick start
 
@@ -29,13 +29,13 @@ The Windows executable is unsigned. Download it from this project's release page
 You can test a rule before connecting a mailbox. Global dry run is on by default, and new rules also start in dry run.
 
 1. Open **Rules → New rule**. Name it `Inquiry receipt`. Select **All mailboxes** under **Scope** and enter `inquiry` in **Subject contains**.
-2. Enable **Auto-reply**. Use `Received — {{subject}}` for **Reply subject** and `Hello {{sender_name}}, thanks for getting in touch.` for **Reply body**. Click **Preview reply** to check the layout.
+2. Enable **Auto-reply**. Open **Template library**, choose **Receipt confirmation** under **Built-in · English** and click **Use template**. If you already have a draft, review the replacement prompt. Click **Preview reply** to check the subject and layout.
 3. Optionally enable **Forward** to `team@example.org`. Leave **Enabled** and **Dry run** checked. Click **Save rule**.
 4. Go to **Simulate**, select **Global rules only** and keep the sample subject `Product inquiry` and sender name `Alex`. Click **Run simulation**. Try the different **Header presets** below.
 
 | Header preset | Expected result for the example |
 | --- | --- |
-| Ordinary mail | The subject becomes “Received — Product inquiry”. The reply greets Alex. The forward preview appears if enabled. |
+| Ordinary mail | The subject becomes “We received your message · Product inquiry”. The reply greets Alex. The forward preview appears if enabled. |
 | Auto-reply or Bulk | The guard skips the whole message and explains why. |
 | Forwarding chain | The reply still appears. MailRelay blocks the forward because the sample destination already appears in the chain. |
 
@@ -47,7 +47,7 @@ You can test a rule before connecting a mailbox. Global dry run is on by default
 | Scan with global or rule dry run enabled | Real unread mail | No | Yes, including planned actions or skip reasons |
 | Scan with both dry runs off | Real unread mail | Only after checks pass | Yes, one outcome per action |
 
-**New mailboxes default to unread mail arriving after the first successful sync.** That sync skips messages already in INBOX. Clearing **New mail only (recommended)** also includes unprocessed older unread mail, which can trigger many deliveries in live mode. Mailboxes upgraded from earlier versions keep **Includes existing unread mail**.
+**New mailboxes default to unread mail arriving after the first successful sync.** That sync skips messages already in INBOX. Clearing **New mail only (recommended)** also includes unprocessed older unread mail, which can trigger many deliveries in live mode. Existing mailboxes keep their current scope when you upgrade.
 
 MailRelay reads messages without marking them as seen. Switching to live mode, widening the scope or editing rules does not replay messages already recorded as dry runs, skipped or unmatched.
 
@@ -57,7 +57,7 @@ MailRelay reads messages without marking them as seen. Switching to live mode, w
 2. **Test both connections.** Open **Accounts → Add mailbox**. Choose a preset for Gmail, QQ Mail, NetEase 163, Tencent Exmail or Alibaba Mail, or enter custom hosts and ports. Both protocols require SSL/TLS or STARTTLS with certificate checks. **Test connection** checks both logins without sending a message. Changing the address, host, port or encryption mode requires re-entering credentials.
 3. **Wait for the first sync.** Leave global dry run and **New mail only (recommended)** on. Enable the account and click **Save mailbox**. Click **Check once** and wait for **New mail only · Awaiting first sync** to change to **New mail only**. Testing the connection alone does not sync the inbox.
 4. **Run a real inbox test.** Send a new message containing `inquiry` in the subject from another address. Leave it unread and click **Check once** again. Under **Logs**, filter by mailbox, outcome or keyword. Expect two `dry_run` entries if both actions pass.
-5. **Check the scope.** Replace the example destination with an address authorized to receive this mail, or disable forwarding. Review reply content, selected accounts, attachment options and other enabled rules. Edit the intended rule, clear **Dry run** and save.
+5. **Check the scope.** Replace the example destination with an address authorized to receive this mail, or disable forwarding. Review reply content, selected accounts, schedules, sender lists, attachment options and other enabled rules. Edit the intended rule, clear **Dry run** and save.
 
 ### Turn off global dry run
 
@@ -86,9 +86,24 @@ To stop sending, click **Use dry run** in the launcher or disable the rule or ma
 | --- | --- |
 | Sender address and subject | Substring or regular expression, case-insensitive by default. Each regex search has a 50 ms timeout. |
 | Body | Enter one keyword per line. A match on any line qualifies. Plain text takes precedence, with text extracted from HTML as a fallback. |
-| Time window | Uses processing time in the configured time zone. Start inclusive, end exclusive. An overnight window such as `18:00` to `09:00` is valid. |
+| Schedule | Dates, weekdays and hours use the local processing time in your configured time zone, which defaults to `Asia/Shanghai`. |
 
 All configured conditions must hold. A rule can reply and forward the same message. Forwards always include a summary, with separate options for the body and attachments. Each rule supports one forwarding destination. Supply individual ASCII mailbox addresses.
+
+### Schedule
+
+Expand **Schedule** just below **Conditions** in the rule editor. Leave it empty to run at any time. MailRelay checks the schedule when processing a message. It never holds a message for the next matching time window.
+
+- **Dates** include both endpoints. Set either date on its own for an open-ended range. For **weekdays**, choose individual days or select **Every day**, **Mon–Fri** or **Weekends**. The Monday–Friday setting includes public holidays that fall on weekdays.
+- **Hours** require both a start and an end. The start is inclusive and the end is exclusive. Overnight windows belong to the day they start. For example, select Friday and set `18:00` to `09:00`. Saturday at `08:59` still qualifies, even when Friday is the last date in the range. Saturday at `09:00` falls outside the window.
+
+Save the rule and test both times under **Simulate → Simulation time (optional)** in the displayed time zone. Leave the field blank to use the current time. A custom time affects rule matching and the preview’s `{{received_at}}` value. Cooldowns and sending limits still use the real clock.
+
+### Template library
+
+1. In a new or existing rule, open **Auto-reply → Template library**. Each language has four built-in templates for receipt confirmation, after-hours replies, out-of-office notices and changes of address. You can choose either language directly. **New email address** prompts you for the replacement address.
+2. Check the preview, click **Use template**, edit the subject, body or images and click **Save rule**. Applying a template copies only the reply content. The account, conditions, forwarding destination, cooldown and dry-run setting stay unchanged. For after-hours and out-of-office replies, set the schedule separately.
+3. Select **Save as template** and give your reply a unique name to reuse it in another rule. Under **Template library → My templates**, you can rename or delete a template or select **Update from draft** to replace its contents. Saved rules keep their own copies.
 
 ### Compose a reply
 
@@ -101,12 +116,24 @@ Use a fixed subject or insert variables. Leave it empty to reuse the incoming su
 | `{{subject}}` | Product inquiry |
 | `{{received_at}}` | Incoming Date header, falling back to current UTC if missing or invalid |
 
-The editor supports bold, italics, underlining, lists, links and horizontal dividers. Paste or insert local PNG, JPEG or GIF images. Click an image to resize it to 1–640 pixels wide or remove it. Each rule allows up to eight images, 2 MiB each and 4 MiB combined. MailRelay embeds images using MIME Content-ID and supplies a plain-text alternative. Variables render as text, and pasted text loses external formatting.
+The editor supports bold, italics, underlining, lists, links and horizontal dividers. Paste or insert local PNG, JPEG or GIF images. Click an image to resize it to 1–640 pixels wide or remove it. Each reply or template allows up to eight images, 2 MiB each and 4 MiB combined. MailRelay embeds images using MIME Content-ID and supplies a plain-text alternative. Variables render as text, and pasted text loses external formatting.
+
+## Protection
+
+### Block or allow senders
+
+Open **Protection**, click **Add** on the appropriate list and enter a full address such as `alex@example.org` or a domain such as `@example.org`. Lists apply to all receiving accounts. Matching ignores case and requires an exact address or domain. An entry for `@example.org` excludes `@sales.example.org`. Check which senders a change affects before removing an entry.
+
+- **Blocked senders** receive no automatic replies and their messages are never forwarded. Blocks take priority if an address and its domain match opposite lists. Each entry can appear only once.
+- **Allowed senders** bypass only the system address and marketing filters. MailRelay still checks for mail from its own accounts, automatic response headers, bounces, forwarding loops, cooldowns and sending limits. Addresses from `SENDER_WHITELIST` are read-only. Edit the environment and restart to change them.
+
+In **Simulate**, try ordinary mail from a listed sender, then switch to the auto-reply header preset to check why the guard skips a message. Simulations use your current lists.
 
 ### Cooldowns and loop prevention
 
 - **One timer per receiving account and sender address.** With the default 24-hour cooldown, replying to Alex at 10 am prevents another automatic reply to Alex until 10 am the next day, even if the subject changes. Other senders and forwarding remain unaffected by that timer.
 - **Adjust the interval.** Open **Settings** for the default or set **Reply cooldown** on a rule, from one minute to 365 days. Changes take effect on save. Rules share the last reply timestamp and apply the current rule's interval. Simulations and dry runs check the limits without consuming them.
+- **Inspect and clear a cooldown.** Open **Protection → Active cooldowns** and filter by mailbox or sender. Select a rule to see the time left under its mailbox scope and interval. All rules share the last reply time, including attempts with unconfirmed delivery. Click **Clear** and confirm to remove that shared record for this mailbox and sender. Sending limits remain in place and older messages are never replayed.
 - **Filter unwanted mail.** Guards inspect headers including `Auto-Submitted`, `X-Auto-Response-Suppress` and `Precedence`. They filter automated responses, bounces, mail from configured accounts, common system addresses and unsubscribe signals. Forwarding excludes the receiving account, original sender, recognized original recipients and addresses already in the forwarding chain.
 - **Limit outbound volume.** Each account defaults to five attempts per rolling minute and 50 per rolling hour. A reply plus a forward costs two attempts. Actions over the limit are skipped and logged.
 
@@ -117,14 +144,16 @@ The editor supports bold, italics, underlining, lists, links and horizontal divi
 **Backups contain mailbox credentials. Anyone with admin access can choose their own passphrase and export those credentials.** Use the Windows executable only on a trusted personal computer. For shared or remote access, deploy from source or Docker with a strong random `ADMIN_TOKEN`, an HTTPS reverse proxy and restricted access.
 
 1. Open **Settings → Configuration backup → Export**. Enter and confirm a separate passphrase of 12–256 characters and click **Download backup**. Store the `.mrb` file and passphrase separately. A lost passphrase makes the backup unreadable.
-2. On an instance with **no mailboxes or rules**, open **Settings → Configuration backup → Restore**. Select a trusted `.mrb` file, enter the original backup passphrase and click **Restore backup**. Each archive supports up to 16 MiB, 5,000 mailboxes and 5,000 rules.
-3. Restoring replaces the default cooldown and encrypts credentials with the destination's key. Every mailbox starts disabled with **New mail only** on. All rules start in dry run. Review rules, templates, forwarding addresses and global mode, then enable mailboxes individually. Wait for each first sync before testing.
+2. The destination must have **no mailboxes, rules, personal templates or dashboard sender entries**. Built-in templates and the environment allowlist can remain. Open **Settings → Configuration backup → Restore**, select a trusted `.mrb` file, enter its original passphrase and click **Restore backup**. You can import v1.1.0 backups. Each file can hold up to 16 MiB and up to 5,000 records in each of the four categories.
+3. Restoring replaces the default cooldown and encrypts credentials with the destination's key. Every mailbox starts disabled with **New mail only** on. All rules start in dry run. Review rules, the time zone, templates, sender lists, forwarding addresses and global mode, then enable mailboxes individually. Wait for each first sync before testing.
 
-The `.mrb` file uses AES-256-GCM with a key derived from the backup passphrase. It includes mailbox settings and credentials, rules, templates, embedded images and the default cooldown. It excludes messages, logs, deduplication and cooldown history, sync progress, the master key and environment variables. Stop the old instance before enabling mail on another machine to avoid duplicate processing.
+The `.mrb` file uses AES-256-GCM with a key derived from the backup passphrase. It includes mailbox settings and credentials, rules and schedules, personal templates, embedded images, dashboard sender lists and the default cooldown. It excludes mail, logs, deduplication and cooldown history, sync progress, the master key and environment variables including `SENDER_WHITELIST`. Stop the old instance before enabling mail on another machine to avoid duplicate processing.
 
-### Upgrade to v1.1.0
+### Upgrade to v1.2.0
 
 Read the [release notes](RELEASE_NOTES.md). **Live sending stays enabled across upgrades.** If you want to review settings first, switch to dry run before upgrading. Quit the old app or stop the service. Back up the entire data directory or volume and keep a separate copy of the key.
+
+**Never run both versions at once or open an upgraded database with an older version.** Older versions ignore the new date, weekday and sender restrictions and may send unintended messages. To roll back, quit the new version and restore the entire pre-upgrade data folder and key. This discards processing records created after that backup. Check unread mail in dry run before resuming live delivery.
 
 | Deployment | How to update |
 | --- | --- |
@@ -132,7 +161,7 @@ Read the [release notes](RELEASE_NOTES.md). **Live sending stays enabled across 
 | Source | Keep `.env` and the data directory. Update the code and rerun the startup script. |
 | Docker | Keep the original Compose project name and data volume. Update the code and run `docker compose up -d --build`. If your folder changed, use `docker compose -p ORIGINAL_PROJECT_NAME up -d --build` with the previous project name. |
 
-Startup updates the database automatically. No `.mrb` import is needed. Reload the dashboard, verify the version under **Settings → Configuration backup**, and check each mailbox's scope and each rule's dry-run setting.
+Startup updates the database automatically. Existing rules keep their previous hours and start with no date or weekday restrictions. No `.mrb` import is needed. Reload the dashboard, verify the version under **Settings → Configuration backup**, and check each mailbox's scope and each rule's dry-run setting.
 
 ## Source and Docker
 
@@ -172,7 +201,7 @@ Optionally copy [.env.example](.env.example) to `.env`. Source deployments give 
 | `MASTER_KEY` | Empty | Fernet key. If absent, MailRelay generates `master.key` in the data directory. |
 | `ADMIN_TOKEN` | Empty | Required for non-loopback listeners |
 | `DRY_RUN` | `true` | Force all rules into dry run |
-| `TIMEZONE` | `Asia/Shanghai` | Rule windows and daily metrics |
+| `TIMEZONE` | `Asia/Shanghai` | Rule schedules, simulations and daily metrics |
 | `POLL_INTERVAL` / `MAIL_TIMEOUT` | 30 / 15 | Seconds between completed scans and timeout for mail connections and socket operations |
 | `BATCH_SIZE` / `MAX_MESSAGE_MB` | 30 / 20 | Messages fetched per account per scan and size limit per message in MiB |
 | `COOLDOWN_HOURS` | 24 | Initial interval. Rule overrides take priority over dashboard defaults, then environment settings. |
@@ -181,7 +210,7 @@ Optionally copy [.env.example](.env.example) to `.env`. Source deployments give 
 
 ### Local storage and keys
 
-- MailRelay stores passwords and authorization codes as Fernet ciphertext in `mailrelay.sqlite3`. Rules, images, addresses, subjects and dry-run previews remain readable. Logs are retained until manually removed. Restrict access to the data directory and keep `.env`, keys, databases and real mail logs out of public repositories.
+- MailRelay stores passwords and authorization codes as Fernet ciphertext in `mailrelay.sqlite3`. Rules, templates, sender lists, images, addresses, subjects and dry-run previews remain readable. Logs are retained until manually removed. Restrict access to the data directory and keep `.env`, keys, databases and real mail logs out of public repositories.
 - Stop the service before copying the whole data directory. Back up the key separately and retain the original `MASTER_KEY` if set. Losing it prevents credential decryption. To generate your own key before first launch with dependencies installed, run `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
 - Existing plain-text templates retain their original contents until edited and saved in the rich editor. Deleting an account removes its scoped rules, deduplication records and cooldowns. Historical logs retain the mailbox address.
 - When using an HTTPS reverse proxy, preserve the original Host, forward the correct scheme and limit trusted proxy sources.
@@ -191,7 +220,7 @@ Optionally copy [.env.example](.env.example) to `.env`. Source deployments give 
 | Symptom | What to check |
 | --- | --- |
 | Login fails | Check IMAP and SMTP access, the app password, hosts, ports and encryption modes. OAuth-only accounts are unsupported. |
-| Connection works but no reply arrives | Check **Logs** and both dry-run settings. Wait for **Awaiting first sync** to disappear. Send fresh, ordinary mail from another address and leave it unread. Previously processed or skipped mail is not replayed. |
+| Connection works but no reply arrives | Check **Logs** and both dry-run settings. Verify the schedule and time zone in **Simulate**. Check lists and cooldowns in **Protection**. Wait for **Awaiting first sync** to disappear. Send fresh, ordinary mail from another address and leave it unread. Previously processed or skipped mail is not replayed. |
 | A conversation still has its old subject | Some mail clients group replies under the first subject. Open the individual reply to see its actual subject. |
 | A forward is blocked | Check the sender, recipients and forwarding history. Aliases are not merged automatically, and upstream systems may rewrite headers. |
 | Sending failed | Verify delivery with the provider or recipient before resending manually. SMTP can accept a message and disconnect before confirming. |
@@ -204,15 +233,19 @@ See [OpenAPI JSON](http://127.0.0.1:8080/api/openapi.json) on the running instan
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/overview` | `version`, `desktop`, global `dry_run`, polling state, daily and hourly totals, presets and limits |
+| `GET /api/overview` | `version`, available `features`, `desktop`, global `dry_run`, polling state, daily and hourly totals, presets and limits |
 | `PUT /api/settings/cooldown` | Set the default with `{"cooldown_minutes":30}`. Pass `null` as the field value to restore the environment default. |
 | `POST /api/settings/backup/export` | Send JSON with only `passphrase`. Returns the encrypted `.mrb` file. |
-| `POST /api/settings/backup/import` | Send JSON with `passphrase` and `backup` (the complete file text). Returns `accounts` and `rules` counts, or 409 if mailboxes or rules already exist. |
+| `POST /api/settings/backup/import` | Send `passphrase` and `backup` (full file text). Returns `accounts` and `rules` counts. If the backup contains personal templates or sender entries, it also returns both `templates` and `senders` counts. A nonempty destination returns 409. |
 | `POST /api/worker/{pause,resume,scan}` | Pause, resume or queue a scan. A concurrent scan request returns 409. |
 | `GET/POST /api/accounts`, `GET/PUT/PATCH/DELETE /api/accounts/{id}` | Manage accounts and toggle polling |
 | `POST /api/accounts/test` | Probe both connections. Use `?account_id=1` and a blank password to reuse credentials for unchanged connection settings. |
 | `GET/POST /api/rules`, `GET/PUT/PATCH/DELETE /api/rules/{id}` | Manage rules. Add `?summary=true` to omit bodies and images. Both rule and account PATCH accept `{"enabled":false}`. |
 | `POST /api/rules/preview`, `POST /api/rules/simulate` | Preview a draft or simulate stored rules without sending. Use `?lang=en` on preview for an English sample. The default is `zh-CN`. |
+| `GET/POST /api/templates`, `GET/PUT/DELETE /api/templates/{id}` | Manage personal templates with `name`, `reply_subject`, `reply_format` and `reply_template`. List with `?summary=true` to omit bodies and images. |
+| `GET/POST /api/senders`, `DELETE /api/senders/{id}` | Read dashboard `entries` and the read-only `environment` list. Add a block with `{"kind":"block","pattern":"@example.org"}` or use `allow` for an exception. |
+| `GET /api/cooldowns` | Filter by `account_id`, `rule_id` or `search`. Paginate with `limit` and `offset`. Returns `entries`, `total` and `cooldown_minutes`. Each entry includes `remaining_seconds`. |
+| `POST /api/cooldowns/clear` | Pass only the original `account_id`, `sender` and `last_reply_at` from a listed row. Success returns 204. If the record changes, expect 409 and review the updated entry. |
 | `GET /api/logs` | Filter by `action`, `account_id` or `search` and paginate with `limit` and `offset` |
 
 New accounts default to `new_only=true`. Omitting the field on PUT preserves its value. Account responses include `baseline_ready` to indicate a starting point for new mail and `pending_unread` for unprocessed unread messages at the last check, including older mail. The count is `null` when unknown.
@@ -231,6 +264,10 @@ curl -sS http://127.0.0.1:8080/api/rules/simulate \
 
 Simulation returns `rule`, a message-wide `blocked` reason, per-action `outcomes` and the previews `reply_subject`, `reply`, `reply_html` and `forward`. Pass `account_id` to include that account's rules and history. Omit it to test global rules only. To test suppression, set `headers` to `{"Auto-Submitted":"auto-replied"}`.
 
+For rules, `date_start` and `date_end` accept `YYYY-MM-DD`. An empty string removes that bound. `weekdays` is an array of unique integers from 1 (Monday) to 7 (Sunday). Use `[]` for every day. Omitting any of those three fields on PUT preserves its current value. Use `HH:mm` for both `time_start` and `time_end` or leave both empty for all day.
+
+Add `"simulated_at":"2027-01-02T08:59"` to a simulation request to specify local time in the configured time zone, without seconds or an offset. During clock changes, missing times return 422 and repeated times use the first occurrence. The response's `sender_policy` reflects the dashboard lists (`block`, `allow` or an empty string). Read `blocked` and `outcomes` for the final decision.
+
 Rules accept `cooldown_minutes` as an integer or `null` to inherit the default. `reply_subject` accepts one line up to 300 characters. `reply_format` accepts `text` or `html`. Use embedded data URLs such as `data:image/png;base64,...` in `reply_template`. HTML and text outside images are limited to 64 KiB.
 
 ### Project structure and tests
@@ -244,7 +281,7 @@ config/       Environment, provider presets and the Fernet key
 storage/      SQLite schema, migrations and transactions
 mailer/       Standard library IMAP / SMTP, MIME parsing and rich content
 engine/       Scheduling, loop prevention, matching and delivery
-api/          Accounts, rules, simulation, logs and settings
+api/          Accounts, rules, templates, sender lists, cooldowns, simulation, logs and settings
 static/       Vanilla JavaScript, Tailwind CSS and Lucide icons
 tests/        Offline unit and integration tests
 ~~~
@@ -255,12 +292,13 @@ Run these commands in the source environment. On Windows, replace `.venv/bin/pyt
 .venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m unittest discover -v
 .venv/bin/python -m unittest tests.test_worker tests.test_mailer -v
+.venv/bin/python -m unittest tests.test_schedule tests.test_backups -v
 ~~~
 
-Optionally, run the offline tests for the language switch and server messages with Node.js 22+. No npm dependencies are needed.
+Optionally, run the offline dashboard tests using Node.js 24. No npm dependencies are needed.
 
 ~~~sh
-node --test tests/i18n.test.cjs tests/server-messages.test.cjs
+node --test tests/*.test.cjs
 ~~~
 
 Regenerate assets only when changing Tailwind classes or adding icons. Update the [icon list](scripts/assets.cjs) as needed, then run the following commands.

@@ -1,46 +1,46 @@
-# MailRelay v1.1.0
+# MailRelay v1.2.0
 
-**[下载 Windows x64 免安装版 · Download for Windows x64](https://github.com/liuguowei4/MailRelay/releases/download/v1.1.0/MailRelay-Windows-x64.exe)**
+**[下载 Windows x64 免安装版 · Download for Windows x64](https://github.com/liuguowei4/MailRelay/releases/download/v1.2.0/MailRelay-Windows-x64.exe)**
 
-[简体中文](https://github.com/liuguowei4/MailRelay/blob/v1.1.0/README.md) · [English guide](https://github.com/liuguowei4/MailRelay/blob/v1.1.0/README.en.md) · [SHA-256](https://github.com/liuguowei4/MailRelay/releases/download/v1.1.0/SHA256SUMS.txt)
+[简体中文指南](https://github.com/liuguowei4/MailRelay/blob/v1.2.0/README.md) · [English guide](https://github.com/liuguowei4/MailRelay/blob/v1.2.0/README.en.md) · [SHA-256](https://github.com/liuguowei4/MailRelay/releases/download/v1.2.0/SHA256SUMS.txt)
 
 ## 简体中文
 
-下载 EXE 后双击即可启动。无需安装 Python 或配置环境变量。首次使用默认演练，可直接用示例邮件测试规则。
+现在可以提前安排休假回复，在模拟台指定日期和时间验证效果。Windows 版双击即用，无需安装 Python 或配置环境变量。新安装默认开启演练，不需要邮箱凭据就能试用全局规则。
 
-### 本次更新
+### 新功能
 
-- **中英文管理台**。点击右上角齿轮旁的语言图标切换简体中文和 English。浏览器记住选择，已保存的模板和来信保持原文。
-- **新邮件保护**。新账号默认跳过首次成功同步时已有的邮件。等同步完成后再发送测试邮件。可在邮箱设置中选择包含历史未读。
-- **实发前确认**。Windows 启动器展示启用的账号、规则和上次巡检时未处理的未读数量。选择收信范围并核对回复内容与转发目标后才能开启。默认从下一次成功同步后到达的新邮件开始，该选择应用于所有邮箱。
-- **托盘和登录启动**。关闭启动器窗口后默认继续检查。双击托盘图标打开管理台，右键可暂停、恢复、显示启动器或退出。登录 Windows 时静默启动是可选设置，默认关闭。
-- **异常提醒**。Windows 版在巡检发现登录失败时提醒，其他巡检异常连续三次后提醒。恢复前抑制同类重复通知。提醒不显示邮箱地址或邮件内容。
-- **配置迁移**。在「运行设置 → 配置备份」用独立口令导出加密的 `.mrb` 文件。文件包含邮箱凭据、规则、富文本模板和默认冷却期。仅可恢复到没有账号和规则的实例。恢复后账号停用、启用新邮件保护，规则统一演练。
+- **中英文模板库**。在「规则配置 → 新建规则 → 自动回复 → 模板库」选择收件确认、非工作时间、休假通知或邮箱变更，中英文各四份。可以预览模板、另存富文本和图片、重命名或更新。套用只复制标题与正文，已保存规则不会随模板变更。
+- **生效时间**。按日期范围、星期和时段组合匹配。可一键选择周一至周五或周末。跨午夜的时段按开始日计算，日期含首尾，时段不含结束时刻。
+- **指定时间模拟**。例如将规则设为周五 18:00 至次日 09:00，在模拟台输入周六 08:59 和 09:00，检查规则何时停止命中。使用管理台显示的时区。冷却和发信限额仍按真实时间检查。
+- **发件人黑白名单**。打开「防护管理」，输入单个邮箱或 `@example.org`。域名精确匹配，不含子域名。黑名单同时拦截回复和转发，优先于白名单。白名单仅豁免系统地址与营销过滤，仍检查自动回复邮件头、退信、环路和频率。
+- **冷却管理**。按邮箱、发件人或回复规则查看剩余时间。确认后可解除单个邮箱对某位发件人的冷却，影响该邮箱所有规则。不会补发旧邮件或重置发信额度。
+- **备份兼容**。可恢复 v1.1.0 的加密备份。新版备份还包含自定义模板、规则时间和管理台名单。恢复目标须无邮箱、规则、自定义模板和名单条目。恢复后邮箱停用、仅处理新邮件，规则统一演练。
 
 ### 升级提醒
 
-退出旧程序并备份完整数据目录及原密钥。Windows 版使用同一用户的 `%LOCALAPPDATA%\MailRelay`，替换 EXE 后启动即可。原有账号沿用原收信范围，已有实发设置也会保留。需要调整时先切到演练。源码和 Docker 版按指南更新并重启，继续由 `DRY_RUN` 控制全局模式。
+请先从系统托盘退出旧程序，或停止原服务。备份完整数据目录及密钥，再替换 EXE 或更新源码、Docker 镜像。Windows 版使用同一用户的 `%LOCALAPPDATA%\MailRelay`。原有账号范围和实发设置会保留，已有规则默认不限日期和星期。需要先检查时，升级前请切换到演练。
 
-配置备份不含日志、已处理邮件记录或主密钥。请保护好备份及口令，限制管理台访问权限。Windows 文件未签名，系统可能提示未知发布者。请从本页下载并核对校验值。
+**请勿同时运行新旧实例，也不要用旧程序打开升级后的数据库。** 旧版本会忽略新增的时间和名单限制。回退时请恢复升级前的完整副本，先演练再确认是否实发。Windows 程序未签名，系统可能提示未知发布者。建议使用本页校验文件核对下载。
 
 ## English
 
-Double-click the Windows executable to open your dashboard. No Python installation or environment file is required. New installations start in dry run, so you can test rules with a sample message.
+Plan an out-of-office reply and test when it will start and stop. Double-click the Windows executable to get started without Python or an environment file. Fresh installations start in dry run. You can simulate a global rule before adding a mailbox.
 
 ### What changed
 
-- **Bilingual dashboard.** Choose English or 简体中文 using the language icon beside the settings gear. Your browser remembers the choice. Existing templates and messages stay in their original language.
-- **New mail protection.** New mailboxes skip messages already present at the first successful sync. Wait for that sync before sending a test message. You can opt in to processing existing unread mail.
-- **Live sending review.** The Windows launcher shows enabled mailboxes, rules and unprocessed unread counts from the last check. Confirm your replies and destinations, then select a scope for all mailboxes. The default starts with mail arriving after the next successful sync.
-- **Windows tray and startup.** Closing the launcher window normally keeps MailRelay running. Double-click the tray icon for the dashboard. Right-click to pause, resume, show the launcher or quit. Starting silently at Windows sign-in is optional and off by default.
-- **Failure alerts.** Windows notifies you of authentication failures immediately and other errors after three consecutive failed checks. Repeated alerts are suppressed until recovery. Notifications omit addresses and message content.
-- **Encrypted migration.** In Settings, use Configuration backup to export a passphrase-protected `.mrb` file with mailbox credentials, rules, rich templates and the default cooldown. Restore into a profile with no accounts or rules. Restored mailboxes start disabled with new mail protection, and restored rules start in dry run.
+- **Bilingual template library.** Open Rules → New rule → Auto-reply → Template library. Choose from four English and four Chinese replies covering receipt confirmation, after hours, out of office and a new email address. Preview, save, rename or update your own replies with rich text and images. Applying a template copies the subject and body. Library edits leave saved rules unchanged.
+- **Schedules.** Combine inclusive date bounds, weekdays and hours. Pick Mon–Fri or weekends in one click. An overnight window belongs to its starting day and excludes the end time.
+- **Simulation time.** Try a Friday rule from 18:00 to 09:00. Simulate Saturday at 08:59 and 09:00 in the displayed time zone to check the cutoff. Cooldowns and sending limits keep using the real clock.
+- **Sender lists.** In Protection, add one address or an exact domain such as `@example.org`. Subdomains are excluded. Blocks stop replies and forwarding and take precedence over exceptions. Allowed senders skip only system-address and marketing filters. Loop, bounce, auto-reply header and rate checks remain in place.
+- **Active cooldowns.** Filter by mailbox, sender or reply rule. Confirm before clearing a single mailbox and sender pair across all rules. Sending limits stay in place and old messages will not be replayed.
+- **Backup compatibility.** Import encrypted v1.1.0 archives. New backups include custom templates, schedules and dashboard sender lists. Restore into a profile with no mailboxes, rules, custom templates or sender entries. Restored mailboxes start disabled with new mail protection, and all rules start in dry run.
 
 ### Upgrading
 
-Quit the previous version and back up your full data folder and key first. Replace the EXE and launch it under the same Windows user to reuse `%LOCALAPPDATA%\MailRelay`. Existing accounts retain their previous mail scope and live sending settings. Switch to dry run first if you want to review them. Source and Docker deployments still use `DRY_RUN` after restart.
+Quit from the tray or stop the old service. Back up the entire data directory and key before replacing the EXE, updating the source or rebuilding your Docker image. The Windows app reuses `%LOCALAPPDATA%\MailRelay` under the same Windows user. Existing mail scopes and live sending preferences are preserved. Existing rules have no new date or weekday restrictions. Switch to dry run before upgrading if you want to review settings first.
 
-Configuration backups exclude logs, message history and the master key. Protect the file and passphrase and restrict access to the dashboard. This Windows executable is unsigned. Download it from this release and compare the following output with the linked checksum.
+**Run only one instance and keep older versions away from the upgraded database.** Older versions ignore the new schedule and sender restrictions. To roll back, restore the full pre-upgrade copy and review in dry run first. The Windows executable is unsigned. Compare the following output with the linked checksum.
 
 ~~~powershell
 Get-FileHash .\MailRelay-Windows-x64.exe -Algorithm SHA256

@@ -5,6 +5,7 @@ const dialog = $('#modal');
 const view = $('#view');
 const tabs = {
   accounts: ['mail', '邮箱账号'], rules: ['workflow', '规则配置'],
+  protection: ['shield-check', '防护管理'],
   simulate: ['flask-conical', '模拟测试'], logs: ['scroll-text', '执行日志'],
 };
 const actions = {
@@ -12,6 +13,7 @@ const actions = {
   failed: ['red','失败'], skipped: ['gray','已跳过'],
 };
 let state, accounts = [], rules = [], section, toastTimer, loading = false;
+const supports = feature => !!state?.features?.includes(feature);
 let token = sessionStorage.getItem('mailrelay-token') || '';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
@@ -85,11 +87,13 @@ function overview() {
 }
 
 function showTab(preserve = false) {
-  section = Object.hasOwn(tabs, location.hash.slice(1)) ? location.hash.slice(1) : 'accounts';
-  $('#tabs').innerHTML = Object.entries(tabs).map(([key,[symbol,title]]) =>
+  const visible = Object.entries(tabs).filter(([key])=>key!=='protection' || supports(key));
+  section = visible.some(([key])=>key===location.hash.slice(1)) ? location.hash.slice(1) : 'accounts';
+  $('#tabs').innerHTML = visible.map(([key,[symbol,title]]) =>
     `<a href="#${key}" class="tab ${section === key ? 'active' : ''}" ${section===key?'aria-current="page"':''}>${icon(symbol)}${t(title)}</a>`).join('');
   if (section === 'accounts') showAccounts();
   if (section === 'rules') showRules();
+  if (section === 'protection') Protection.show(preserve);
   if (section === 'simulate') showSimulation(preserve && $('#simulation'));
   if (section === 'logs') showLogs(preserve && $('#filters'));
 }
@@ -126,12 +130,14 @@ function showRules() {
     return;
   }
   view.innerHTML = `<div class="row mb-4"><p class="muted">${t('按优先级从小到大匹配，只执行第一条命中的规则。')}</p>${add}</div><div class="stack">${rules.map(r=>{
-    const conditions = [[t('发件人包含'),r.sender_contains],[t('发件人正则'),r.sender_regex],[t('主题包含'),r.subject_contains],[t('主题正则'),r.subject_regex],[t('正文包含'),r.body_contains],[t('时间'),r.time_start&&r.time_start+' – '+r.time_end]]
+    const schedule = Schedule.summary(r);
+    const conditions = [[t('发件人包含'),r.sender_contains],[t('发件人正则'),r.sender_regex],[t('主题包含'),r.subject_contains],[t('主题正则'),r.subject_regex],[t('正文包含'),r.body_contains]]
       .filter(x=>x[1]).map(([k,v])=>getLanguage()==='en'?`${k} “${esc(v)}”`:`${k}「${esc(v)}」`).join(t(' 且 '));
     return `<article class="card section stack"><div class="row"><div class="flex items-center gap-2 flex-wrap min-w-0">
       <span class="chip gray">${t('优先级')} ${r.priority}</span><h2 class="font-semibold text-base break-all">${esc(r.name)}</h2>
       ${!r.enabled ? badge('gray',t('已停用')) : r.dry_run || state.dry_run ? badge('amber',r.dry_run?t('规则演练'):t('全局演练')) : badge('green',t('实发'))}</div>
       <div class="flex gap-1 items-center">${toggle(r,'rules')}<span class="mr-1"></span>${tool('rule','pencil',t('编辑规则'),r.id)}${tool('delete-rules','trash-2',t('删除规则'),r.id)}</div></div>
+      ${schedule?`<div class="schedule-label">${icon('calendar-days','small')}${esc(schedule)} · ${esc(state.timezone)}</div>`:''}
       <div class="flex flex-wrap gap-3 items-center break-all"><span>${conditions || t('所有通过防循环检查的邮件')}</span>${icon('arrow-right')}
       ${r.reply_enabled ? `<span class="chip violet">${icon('reply','small')}${t('自动回复')}</span>`:''}
       ${r.forward_enabled ? `<span class="inline-flex items-center gap-2 text-blue-700">${icon('forward')}${t('转发至')} ${esc(r.forward_to)}</span>`:''}</div>
@@ -248,7 +254,7 @@ async function ruleForm(id) {
     enabled:true, priority:100, dry_run:true, reply_enabled:true, include_body:true,
     reply_template:t('您好，{{sender_name}}！\n\n已收到您的邮件「{{subject}}」，我会尽快回复。')
   };
-  const hasConditions = r.sender_contains || r.sender_regex || r.subject_contains || r.subject_regex || r.body_contains || r.time_start;
+  const hasConditions = r.sender_contains || r.sender_regex || r.subject_contains || r.subject_regex || r.body_contains || (!supports('schedule') && r.time_start);
   modal(id?t('编辑规则'):t('新建规则'),`
     ${field(t('规则名称'),'name',r.name,'text',`required maxlength="100" placeholder="${t('例如，非工作时间自动回复')}"`)}
     <div class="split">${select(t('适用范围'),'account_id',accountOptions(),r.account_id??'')}${field(t('优先级（数字小的优先）'),'priority',r.priority,'number','min="0" max="99999" required')}</div>
@@ -259,11 +265,12 @@ async function ruleForm(id) {
     <div class="split">${field(t('发件人邮箱包含'),'sender_contains',r.sender_contains)}${field(t('发件人正则'),'sender_regex',r.sender_regex)}</div>
     <div class="split">${field(t('主题包含'),'subject_contains',r.subject_contains)}${field(t('主题正则'),'subject_regex',r.subject_regex)}</div>
     ${area(t('正文关键词（每行一个，命中任意一个即可）'),'body_contains',r.body_contains,2)}
-    <div class="split">${field(t('开始时间'),'time_start',r.time_start,'time')}${field(t('结束时间'),'time_end',r.time_end,'time')}</div>
-    <p class="hint">${esc(state.timezone)} · ${t('可跨午夜，起止时间均留空表示全天')}</p>
+    ${supports('schedule')?'':`<div class="split">${field(t('开始时间'),'time_start',r.time_start,'time')}${field(t('结束时间'),'time_end',r.time_end,'time')}</div>
+    <p class="hint">${esc(state.timezone)} · ${t('可跨午夜，起止时间均留空表示全天')}</p>`}
     </div></details>
+    ${supports('schedule') ? Schedule.markup(r) : ''}
     <div class="border-t pt-4 flex justify-between">${check(t('自动回复'),'reply_enabled',r.reply_enabled)}</div>
-    <div id="replyFields" class="stack">${Cooldown.markup(r.cooldown_minutes)}${ReplyEditor.markup()}
+    <div id="replyFields" class="stack">${Cooldown.markup(r.cooldown_minutes)}${supports('templates') ? Templates.markup() : ''}${ReplyEditor.markup()}
       <div id="draftPreview" aria-live="polite" hidden></div>
     </div>
     ${check(t('自动转发'),'forward_enabled',r.forward_enabled)}
@@ -274,12 +281,17 @@ async function ruleForm(id) {
   const form = $('#ruleForm');
   form.dataset.id = id || '';
   ReplyEditor.init(form,r);
+  Templates.init(form,r);
+  Schedule.init(form,r);
   Cooldown.init(form);
-  form.addEventListener('input', () => { $('#draftPreview',form).hidden = true });
+  form.addEventListener('input', () => {
+    form.previewRequest = null;
+    $('#draftPreview',form).hidden = true;
+  });
   form.onchange = () => {
     const inputs = form.elements;
     const filterCount = ['sender_contains','sender_regex','subject_contains','subject_regex','body_contains','time_start']
-      .filter(name=>inputs[name].value).length;
+      .filter(name=>inputs[name].value && (name!=='time_start' || !supports('schedule'))).length;
     $('#conditionSummary',form).textContent = filterCount ? t('{n} 项条件',{n:filterCount}) : t('所有通过检查的邮件');
     for (const k of ['reply','forward']) $('#'+k+'Fields').hidden = !inputs[k+'_enabled'].checked;
     inputs.forward_to.disabled = !inputs.forward_enabled.checked;
@@ -314,9 +326,10 @@ function replyPreview(container, result) {
 async function previewDraft(form) {
   $('#formError',form).hidden = true;
   const target = $('#draftPreview',form);
+  const request = form.previewRequest = {};
   target.hidden = true;
   const result = await api('rules/preview?lang='+getLanguage(),'POST',ReplyEditor.read(form));
-  if (!form.isConnected) return;
+  if (!form.isConnected || request !== form.previewRequest) return;
   replyPreview(target,result);
   const caption = document.createElement('p');
   caption.className = 'hint';
@@ -338,6 +351,7 @@ function showSettings() {
 function showHelp() {
   modal(t('使用指南'),`<b>${t('1　接入邮箱')}</b><p class="muted">${t('在邮箱服务商处开启 IMAP 和 SMTP，按要求生成应用专用密码或授权码。选择预设，测试两个连接后保存。')}</p>
   <b>${t('2　配置规则')}</b><p class="muted">${t('按优先级从小到大检查，只执行首条命中规则。可自定义标题，在正文中插入图片和分割线，点击「预览回复」检查排版。每个账号按发件人记录回复时间。可在运行设置调整默认冷却期，或在单条规则里单独指定。')}</p>
+  ${supports('schedule')?`<p class="muted">${t('在「自动回复」里套用模板，再展开「生效时间」选择日期、星期和时段。模板只复制标题和正文，不会替你设置时间。需要拦截某个发件人或解除冷却时，请打开「防护管理」。')}</p>`:''}
   <b>${t('3　模拟来信')}</b><p class="muted">${t('切到模拟测试，检查规则、回复模板和防循环结果。模拟不会发送或写入日志。没有账号时，也可以测试全局规则。')}</p>
   <b>${t('4　查看日志并决定是否实发')}</b><p class="muted">${t('演练会记入日志，已处理的邮件不会因关闭演练而补发。要真实发送，请{step}，同时关闭目标规则的演练开关。',{step:state.desktop?t('在 MailRelay 桌面窗口关闭全局演练'):t('将 .env 的 DRY_RUN 设为 false 并重启')})}</p>`);
 }
@@ -356,6 +370,8 @@ function showSimulation(previous) {
     <form class="card section stack" id="simulation">
       <div class="row"><h2 class="paneltitle">${t('模拟来信')}</h2>${badge('violet',t('仅预览'))}</div>
       ${select(t('收件邮箱'),'account_id',accountOptions(t('仅测试全局规则')),accounts[0]?.id)}
+      ${supports('schedule') ? `<div>${field(t('模拟时间（可选）')+' · '+esc(state.timezone),'simulated_at','','datetime-local','max="9999-12-31T23:59"')}
+        <p class="hint mt-2">${t('留空使用当前时间。指定时间仅用于匹配规则和预览，冷却和发信额度始终按实际时间检查。')}</p></div>`:''}
       <div class="split">${field(t('发件人邮箱'),'sender_email','alex@example.org','email','required')}${field(t('发件人名称'),'sender_name','Alex')}</div>
       ${field(t('邮件主题'),'subject',t('合作咨询'))}
       ${area(t('邮件正文'),'body',t('你好，请问何时方便沟通合作细节？'),4)}
@@ -415,6 +431,8 @@ function renderSimulation(data, r) {
   const failed = r.outcomes.some(x=>x.action==='failed');
   const forward = r.forward ? `${t('转发至')} ${r.forward}\nFwd: ${data.subject}\n${t('发件人：')}${data.sender_name} <${data.sender_email}>\n${r.include_attachments?t('保留附件'):t('不含附件')}${r.include_body?'\n\n'+data.body:'\n'+t('仅保留摘要')}`:'';
   result.innerHTML = `<div class="stack">
+    ${data.simulated_at?`<div class="row"><span class="muted">${t('模拟时间')}</span><span>${esc(data.simulated_at.replace('T',' '))} · ${esc(state.timezone)}</span></div>`:''}
+    ${r.sender_policy?`<div class="row"><span class="muted">${t('发件人名单')}</span>${r.sender_policy==='allow'?badge('blue',t('命中白名单')):badge('red',t('命中黑名单'))}</div>`:''}
     <div class="row"><span class="muted">${t('命中规则')}</span><b class="break-all">${esc(r.rule || (r.blocked?t('守卫先行拦截'):t('未命中')))}</b></div>
     <div class="row"><span class="muted">${t('防循环与频控')}</span>${blocked?badge('amber',t('已拦截')):failed?badge('red',t('失败')):badge('green',t('通过'))}</div>
     ${r.outcomes.filter(x=>x.action!=='dry_run').map(x=>`<p class="notice ${x.action==='failed'?'red':'amber'}">${esc(translateMessage(x.reason))}</p>`).join('')}
@@ -462,6 +480,7 @@ async function refresh(full = false) {
   overview();
   if (full || !section) showTab();
   else if (section==='accounts' && prev!==JSON.stringify(accounts)) showAccounts();
+  else if (section==='protection') Protection.refresh();
   else if (section==='rules' && (priorMode!==state.dry_run || priorMinutes!==state.cooldown_minutes || JSON.stringify(priorRules)!==JSON.stringify(rules))) showRules();
 }
 function errorMessage(err) {
@@ -524,6 +543,7 @@ async function submitForm(form) {
   else {
     const base = form.id==='accountForm'?'accounts':'rules';
     if (form.id==='ruleForm') Object.assign(data,ReplyEditor.read(form),{cooldown_minutes:Cooldown.read(form)});
+    if (form.id==='ruleForm' && $('.schedule',form)) data.weekdays = Schedule.read(form);
     delete data.preset;
     await api(base+(id?'/'+id:''),id?'PUT':'POST',data);
   }

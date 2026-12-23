@@ -1,6 +1,6 @@
 """Side-effect-free rule matching and one-pass, plain-text template rendering."""
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import regex
 
@@ -13,6 +13,18 @@ _REGEX_TIMEOUT = 0.05  # seconds per search on untrusted mail
 
 def validate_rule(rule: dict) -> None:
     """Validate the condition fields on write, before the worker sees the rule."""
+    first, last = rule.get("date_start", ""), rule.get("date_end", "")
+    for value in (first, last):
+        if value == "":
+            continue
+        try:
+            # fromisoformat alone also accepts compact and week-based dates.
+            if date.fromisoformat(value).isoformat() != value:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ValueError("请填写有效日期，格式为 YYYY-MM-DD") from None
+    if first and last and first > last:
+        raise ValueError("开始日期不能晚于结束日期")
     start, end = rule.get("time_start", ""), rule.get("time_end", "")
     if start or end:
         if not (_HHMM.fullmatch(start) and _HHMM.fullmatch(end)):
@@ -27,16 +39,31 @@ def validate_rule(rule: dict) -> None:
                 raise ValueError(f"{label}正则表达式无效") from exc
 
 
-def _in_window(start: str, end: str, clock: str) -> bool:
-    if not start and not end:
-        return True
-    if start > end:  # wraps midnight
-        return clock >= start or clock < end
-    return start <= clock < end
+def _on_schedule(rule: dict, now: datetime) -> bool:
+    """The entire overnight window belongs to the local date on which it began."""
+    day = now.date()
+    start, end = rule.get("time_start", ""), rule.get("time_end", "")
+    if start or end:
+        clock = now.strftime("%H:%M")
+        if start > end:
+            if clock < end:
+                if day == date.min:
+                    return False
+                day -= timedelta(days=1)
+            elif clock < start:
+                return False
+        elif not start <= clock < end:
+            return False
+
+    weekdays = rule.get("weekdays")
+    if weekdays and day.isoweekday() not in weekdays:
+        return False
+    first, last = rule.get("date_start", ""), rule.get("date_end", "")
+    return (not first or first <= day.isoformat()) and (not last or day.isoformat() <= last)
 
 
-def _matches(rule: dict, mail: Mail, clock: str) -> bool:
-    if not _in_window(rule.get("time_start", ""), rule.get("time_end", ""), clock):
+def _matches(rule: dict, mail: Mail, now: datetime) -> bool:
+    if not _on_schedule(rule, now):
         return False
     for key, text in (("sender", mail.sender_email), ("subject", mail.subject)):
         contains = rule.get(key + "_contains", "")
@@ -58,11 +85,10 @@ def _matches(rule: dict, mail: Mail, clock: str) -> bool:
 
 def find_rule(rules: list[dict], account_id: int | None, mail: Mail, now: datetime) -> dict | None:
     """Use the supplied local clock for both simulation and real processing."""
-    clock = now.strftime("%H:%M")
     for rule in sorted(rules, key=lambda r: (r.get("priority", 0), r.get("id", 0))):
         if not rule.get("enabled", True) or rule.get("account_id") not in (None, account_id):
             continue
-        if _matches(rule, mail, clock):
+        if _matches(rule, mail, now):
             return rule
     return None
 

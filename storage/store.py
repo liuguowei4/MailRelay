@@ -18,6 +18,7 @@ _FIELDS = {
     "rules": {
         "name", "account_id", "priority", "sender_contains", "sender_regex",
         "subject_contains", "subject_regex", "body_contains", "time_start", "time_end",
+        "date_start", "date_end", "weekdays",
         "reply_enabled", "reply_template", "reply_subject", "reply_format", "cooldown_minutes",
         "forward_enabled", "forward_to",
         "include_body", "include_attachments", "dry_run", "enabled",
@@ -41,7 +42,16 @@ def _record(row: sqlite3.Row | None) -> Record:
     data = dict(row)
     for field in _FLAGS.intersection(data):
         data[field] = bool(data[field])
+    if "weekdays" in data:
+        data["weekdays"] = [i + 1 for i in range(7) if data["weekdays"] & (1 << i)]
     return data
+
+
+def _rule_values(data: Record) -> Record:
+    """Encode validated ISO weekdays as seven bits. Zero keeps legacy rules active every day."""
+    if "weekdays" not in data:
+        return data
+    return {**data, "weekdays": sum(1 << (day - 1) for day in data["weekdays"])}
 
 
 def _remaining_time(seconds: float) -> str:
@@ -71,6 +81,18 @@ class Store:
                 if field not in account_columns:
                     db.execute(f"ALTER TABLE accounts ADD COLUMN {field} {definition}")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(rules)")}
+            if "date_start" not in columns:
+                db.execute("ALTER TABLE rules ADD COLUMN date_start TEXT NOT NULL DEFAULT ''")
+            if "date_end" not in columns:
+                db.execute(
+                    "ALTER TABLE rules ADD COLUMN date_end TEXT NOT NULL DEFAULT '' "
+                    "CONSTRAINT valid_date_range CHECK(date_end = '' OR date_start <= date_end)"
+                )
+            if "weekdays" not in columns:
+                db.execute(
+                    "ALTER TABLE rules ADD COLUMN weekdays INTEGER NOT NULL DEFAULT 0 "
+                    "CHECK(typeof(weekdays) = 'integer' AND weekdays BETWEEN 0 AND 127)"
+                )
             if "reply_subject" not in columns:
                 db.execute("ALTER TABLE rules ADD COLUMN reply_subject TEXT NOT NULL DEFAULT ''")
             if "reply_format" not in columns:
@@ -94,7 +116,13 @@ class Store:
                 with db:
                     yield db
             except sqlite3.IntegrityError as exc:
+                if exc.sqlite_errorname == "SQLITE_CONSTRAINT_CHECK" and "valid_date_range" in str(exc):
+                    raise Conflict("开始日期不能晚于结束日期") from exc
                 if exc.sqlite_errorname == "SQLITE_CONSTRAINT_UNIQUE":
+                    if "templates.name" in str(exc):
+                        raise Conflict("模板名称已存在") from exc
+                    if "senders.pattern" in str(exc):
+                        raise Conflict("该地址或域名已在名单中") from exc
                     raise Conflict("该邮箱账号已存在") from exc
                 if exc.sqlite_errorname == "SQLITE_CONSTRAINT_FOREIGNKEY":
                     raise Conflict("关联的邮箱账号不存在") from exc
@@ -104,6 +132,8 @@ class Store:
         # Identifiers cannot be bound in SQLite. Only allow known writable fields.
         if data.keys() - _FIELDS[table]:
             raise ValueError("包含不可写入的字段")
+        if table == "rules":
+            data = _rule_values(data)
         with self._connect() as db:
             if row_id is None:
                 if not data:

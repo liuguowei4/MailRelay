@@ -21,7 +21,7 @@ import webbrowser
 
 import uvicorn
 
-from config import Settings
+from config import VERSION, Settings
 from desktop_ui import HealthAlerts, show_launcher
 from main import create_app
 
@@ -171,12 +171,19 @@ def smoke_test() -> None:
                     with opener.open(service.url + path, timeout=5) as response:
                         return response.read()
 
-                assets = ("", "i18n.js", "server-messages.js", "backups.js", "app.js", "app.css", "icons.svg", "editor.js", "cooldown.js")
+                assets = (
+                    "", "i18n.js", "server-messages.js", "backups.js", "app.js", "app.css",
+                    "icons.svg", "editor.js", "cooldown.js", "templates.css", "templates.js",
+                    "protection.css", "protection.js", "schedule.js",
+                )
                 if not all(get(path) for path in assets):
                     raise RuntimeError("Missing dashboard assets")
-                if json.loads(get("api/accounts")) or json.loads(get("api/rules")):
+                if any(json.loads(get("api/" + name)) for name in ("accounts", "rules", "templates")):
                     raise RuntimeError("Unexpected desktop profile")
-                if not json.loads(get("api/overview"))["dry_run"]:
+                if json.loads(get("api/senders"))["entries"] or json.loads(get("api/cooldowns"))["total"]:
+                    raise RuntimeError("Unexpected sender records")
+                overview = json.loads(get("api/overview"))
+                if overview["version"] != VERSION or not overview["dry_run"]:
                     raise RuntimeError("Desktop must start in dry run")
                 for paused in (True, False):
                     service.pause(paused)

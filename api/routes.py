@@ -3,8 +3,9 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 
-from api import accounts, backups
+from api import accounts, automation, backups
 from api.models import CooldownSettings, RecordID, ReplyTemplate, Rule, Simulation, Toggle
+from config import VERSION
 from config.presets import PRESETS
 from engine.replies import prepare_reply
 from engine.worker import Worker
@@ -17,6 +18,7 @@ def routes(worker: Worker) -> APIRouter:
     cfg = worker.settings
     router.include_router(accounts.routes(store, worker.vault, cfg.timeout))
     router.include_router(backups.routes(worker))
+    router.include_router(automation.routes(store, cfg))
 
     def cooldown_settings() -> dict:
         override = store.default_cooldown_minutes()
@@ -36,7 +38,8 @@ def routes(worker: Worker) -> APIRouter:
     def overview() -> dict:
         midnight = datetime.now(cfg.timezone).replace(hour=0, minute=0, second=0, microsecond=0)
         return {
-            "version": "1.1.0",
+            "version": VERSION,
+            "features": ["templates", "protection", "schedule"],
             **store.counts(midnight.timestamp()),
             "hourly": store.hourly_counts(midnight.timestamp()),
             "scanning": worker.scanning, "paused": worker.paused, "last_scan": worker.last_scan,
@@ -75,13 +78,17 @@ def routes(worker: Worker) -> APIRouter:
 
     @router.post("/rules/simulate")
     def simulate(payload: Simulation) -> dict:
+        try:
+            when = payload.local_time(cfg.timezone)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
         account = store.account(payload.account_id) if payload.account_id else None
         mail = Mail(
-            **payload.model_dump(exclude={"account_id"}),
-            received_at=datetime.now(cfg.timezone).isoformat(timespec="seconds"),
+            **payload.model_dump(exclude={"account_id", "simulated_at"}),
+            received_at=when.isoformat(timespec="seconds"),
             recipients=(account["email"],) if account else (),
         )
-        return worker.processor.process(account, mail, simulate=True)
+        return worker.processor.process(account, mail, simulate=True, simulated_at=when)
 
     @router.get("/rules/{rule_id}")
     def read(rule_id: RecordID) -> dict:
@@ -89,7 +96,9 @@ def routes(worker: Worker) -> APIRouter:
 
     @router.put("/rules/{rule_id}")
     def update(rule_id: RecordID, payload: Rule) -> dict:
-        return store.update_rule(rule_id, payload.model_dump())
+        # An older dashboard must not accidentally lift new schedule restrictions.
+        omitted = {"date_start", "date_end", "weekdays"} - payload.model_fields_set
+        return store.update_rule(rule_id, payload.model_dump(exclude=omitted))
 
     @router.patch("/rules/{rule_id}")
     def toggle(rule_id: RecordID, payload: Toggle) -> dict:

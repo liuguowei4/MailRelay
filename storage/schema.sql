@@ -41,6 +41,10 @@ CREATE TABLE IF NOT EXISTS rules (
     subject_contains    TEXT NOT NULL DEFAULT '',
     subject_regex       TEXT NOT NULL DEFAULT '',
     body_contains       TEXT NOT NULL DEFAULT '',
+    date_start          TEXT NOT NULL DEFAULT '',
+    date_end            TEXT NOT NULL DEFAULT '' CONSTRAINT valid_date_range
+                            CHECK(date_end = '' OR date_start <= date_end),
+    weekdays            INTEGER NOT NULL DEFAULT 0 CHECK(typeof(weekdays) = 'integer' AND weekdays BETWEEN 0 AND 127),
     time_start          TEXT NOT NULL DEFAULT '',
     time_end            TEXT NOT NULL DEFAULT '',
     reply_enabled       INTEGER NOT NULL DEFAULT 0 CHECK(reply_enabled IN (0, 1)),
@@ -62,6 +66,21 @@ CREATE TABLE IF NOT EXISTS settings (
     id               INTEGER PRIMARY KEY CHECK(id = 1),
     cooldown_minutes INTEGER CHECK(cooldown_minutes IS NULL OR
                          (typeof(cooldown_minutes) = 'integer' AND cooldown_minutes BETWEEN 1 AND 525600))
+);
+
+-- A rule owns its copy so editing a library item never changes live replies.
+CREATE TABLE IF NOT EXISTS templates (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    reply_subject  TEXT NOT NULL,
+    reply_format   TEXT NOT NULL CHECK(reply_format IN ('text', 'html')),
+    reply_template TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS senders (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind    TEXT NOT NULL CHECK(kind IN ('block', 'allow')),
+    pattern TEXT NOT NULL COLLATE NOCASE UNIQUE
 );
 
 -- Preserve the display values when an account or a rule is renamed or removed.
@@ -86,6 +105,7 @@ CREATE TABLE IF NOT EXISTS reply_cooldowns (
     last_reply_at REAL NOT NULL,
     PRIMARY KEY (account_id, sender)
 ) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS cooldowns_by_time ON reply_cooldowns(last_reply_at DESC);
 
 -- Reservations include uncertain deliveries, unlike the success counters in message_logs.
 CREATE TABLE IF NOT EXISTS send_reservations (

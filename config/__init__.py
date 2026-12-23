@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
+VERSION = "1.2.0"
 
 
 def _number(name: str, default: int, maximum: int) -> int:

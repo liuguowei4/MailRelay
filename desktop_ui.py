@@ -10,6 +10,7 @@ import sqlite3
 import sys
 from typing import TYPE_CHECKING
 
+from config import VERSION
 from storage import Conflict
 import windows_tray
 
@@ -134,7 +135,7 @@ def show_launcher(root: tk.Tk, service: LocalService, *, start_hidden: bool,
     import tkinter as tk
     from tkinter import messagebox
 
-    root.title("MailRelay 1.1.0")
+    root.title(f"MailRelay {VERSION}")
     if os.name == "nt" and getattr(sys, "frozen", False):
         try:
             root.iconbitmap(default=sys.executable)

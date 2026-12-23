@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from api.routes import routes
-from config import ROOT, Settings
+from config import ROOT, VERSION, Settings
 from config.secrets import Vault
 from engine.worker import Worker
 from storage import Conflict, NotFound, Store
@@ -41,7 +41,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             worker.stop()
             await task
 
-    app = FastAPI(title="MailRelay", docs_url=None, redoc_url=None, openapi_url="/api/openapi.json", lifespan=lifespan)
+    app = FastAPI(title="MailRelay", version=VERSION, docs_url=None, redoc_url=None,
+                  openapi_url="/api/openapi.json", lifespan=lifespan)
     app.state.worker = worker
 
     @app.middleware("http")

@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from api.automation import SavedTemplate, SenderEntry
 from api.models import Account, CooldownMinutes, Input, RecordID, Rule
 from engine.worker import Worker
 from storage import backup
@@ -25,7 +26,7 @@ _BAD_REQUEST = "请使用有效的 JSON 请求"
 _BAD_PASSWORD = "备份口令去除首尾空白后至少 12 个字符，总长不超过 256 个字符，不能包含换行或空字符"
 _BAD_FILE = "备份口令错误，或文件已损坏、格式不受支持"
 _TOO_LARGE = "备份文件不能超过 16 MiB"
-_TOO_MANY = "备份最多包含 5000 个账号和 5000 条规则"
+_TOO_MANY = "备份中的邮箱、规则、模板和名单每类最多 5000 条"
 
 
 class _Account(Account):
@@ -35,6 +36,8 @@ class _Account(Account):
 class _Configuration(Input):
     accounts: list[_Account]
     rules: list[Rule]
+    templates: list[SavedTemplate]
+    senders: list[SenderEntry]
     cooldown_minutes: CooldownMinutes
 
 
@@ -43,13 +46,21 @@ def _validate(data: Any) -> _Configuration:
     # silently turn an account-specific rule into a global one.
     if not isinstance(data, dict):
         raise ValueError
-    for key, model in (("accounts", _Account), ("rules", Rule)):
+    # Upgrade only complete v1.1 archives. Missing restrictions in a v1.2
+    # archive must fail validation, never silently expand a rule's scope.
+    legacy = data.keys() == {"accounts", "rules", "cooldown_minutes"}
+    if legacy:
+        data = {**data, "templates": [], "senders": []}
+    for key, model in (("accounts", _Account), ("rules", Rule), ("templates", SavedTemplate), ("senders", SenderEntry)):
         rows = data.get(key)
         if not isinstance(rows, list):
             raise ValueError
         if len(rows) > backup.MAX_RECORDS:
             raise backup.TooManyRecords
-        if any(not isinstance(row, dict) or row.keys() != model.model_fields.keys() for row in rows):
+        expected = model.model_fields.keys()
+        if legacy and key == "rules":
+            expected = expected - {"date_start", "date_end", "weekdays"}
+        if any(not isinstance(row, dict) or row.keys() != expected for row in rows):
             raise ValueError
     config = _Configuration.model_validate(data, strict=True)
     ids: set[int] = set()
@@ -61,6 +72,12 @@ def _validate(data: Any) -> _Configuration:
         ids.add(account.id)
         emails.add(email)
     if any(rule.account_id is not None and rule.account_id not in ids for rule in config.rules):
+        raise ValueError
+    if len({entry.pattern for entry in config.senders}) != len(config.senders):
+        raise ValueError
+    # SQLite NOCASE only folds ASCII letters, including in multilingual names.
+    lower = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+    if len({item.name.translate(lower) for item in config.templates}) != len(config.templates):
         raise ValueError
     return config
 
@@ -163,13 +180,18 @@ def _restore(worker: Worker, passphrase: str, file: str) -> dict[str, int]:
         row["password_encrypted"] = worker.vault.encrypt(account.password.get_secret_value())
         accounts.append(row)
     rules = [rule.model_dump() for rule in config.rules]
+    templates = [item.model_dump() for item in config.templates]
+    senders = [entry.model_dump() for entry in config.senders]
     try:
-        backup.restore(worker.store, accounts, rules, config.cooldown_minutes)
+        backup.restore(worker.store, accounts, rules, config.cooldown_minutes, templates, senders)
     except backup.DestinationNotEmpty:
-        raise HTTPException(409, "仅可在没有邮箱账号和规则时恢复备份") from None
+        raise HTTPException(409, "仅可在没有邮箱、规则、自定义模板和名单条目时恢复备份") from None
     except (ValueError, sqlite3.Error):
         raise HTTPException(500, "无法恢复备份，请检查本地数据目录") from None
-    return {"accounts": len(accounts), "rules": len(rules)}
+    result = {"accounts": len(accounts), "rules": len(rules)}
+    if templates or senders:
+        result.update(templates=len(templates), senders=len(senders))
+    return result
 
 
 def _request_schema(*, importing: bool) -> dict:

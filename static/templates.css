@@ -1,0 +1,15 @@
+.templates, .template-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.templates { justify-content: space-between }
+.templates [data-template=open] { color: var(--accent); background: #f5f6ff; border-color: #d9dafe }
+.templates [data-template=open]:hover { background: #eef0ff; border-color: #bbbffa }
+.templates [role=status] { color: #087858 }
+.template-dialog::backdrop { background: #10162b42; backdrop-filter: blur(1px) }
+.template-dialog [data-template=delete] { color: #be123c; margin-left: auto }
+.template-dialog .template-actions { margin-top: -6px }
+.template-dialog .template-sample { gap: 6px }
+.template-dialog .reply-preview { max-height: 40dvh; overflow: auto }
+.template-confirm { overflow-wrap: anywhere }
+@media (max-width: 420px) {
+  .template-actions .btn.compact { padding-inline: 8px; gap: 3px }
+  .template-dialog .template-actions .icon { display: none }
+}

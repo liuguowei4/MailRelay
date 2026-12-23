@@ -131,13 +131,28 @@ const ReplyEditor = (() => {
     const width = sizeBar.querySelector('input');
     const widthLabel = sizeBar.querySelector('output');
     const target = box.querySelector('.reply-target');
-    const original = rule.reply_template || '';
-    subject.value = rule.reply_subject || '';
-    if (rule.reply_format === 'html') body.replaceChildren(clean(original).content);
-    else body.innerHTML = esc(original).replace(/\r\n?|\n/g, '<br>');
-    const session = {original, initial:body.innerHTML, plain:rule.reply_format !== 'html', pending:false};
-    sessions.set(form, session);
     let range = null, inSubject = false, image = null;
+    const session = {pending:false, load};
+    sessions.set(form, session);
+    load(rule);
+
+    // Reuse the editor and its listeners when copying a template. Keep legacy
+    // plain text intact until the user actually edits its rendered body.
+    function load(source) {
+      if (session.pending) throw Error(t('图片仍在读取中，请稍后保存'));
+      subject.value = source.reply_subject || '';
+      session.original = source.reply_template || '';
+      session.plain = source.reply_format !== 'html';
+      if (session.plain) body.innerHTML = esc(session.original).replace(/\r\n?|\n/g, '<br>');
+      else body.replaceChildren(clean(session.original).content);
+      session.initial = body.innerHTML;
+      range = image = null;
+      inSubject = false;
+      target.textContent = t('插入到正文');
+      linkBar.hidden = sizeBar.hidden = true;
+      for (const button of box.querySelectorAll('[aria-pressed]')) button.setAttribute('aria-pressed','false');
+      message();
+    }
 
     function message(text = '') {
       feedback.textContent = text;
@@ -304,5 +319,9 @@ const ReplyEditor = (() => {
     imageBudget(body);
     return {reply_subject, reply_format:'html', reply_template:clean(html).innerHTML};
   }
-  return {markup, init, read};
+  function apply(form, draft) {
+    sessions.get(form).load(draft);
+    form.elements.reply_subject.dispatchEvent(new Event('input', {bubbles:true}));
+  }
+  return {markup, init, read, apply};
 })();

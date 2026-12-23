@@ -13,8 +13,10 @@ _SYSTEM = re.compile(
 _UNSUBSCRIBE = re.compile(r"unsubscribe|退订|退訂|取消订阅|取消訂閱", re.IGNORECASE)
 
 
-def block_reason(mail: Mail, own_addresses: Iterable[str], whitelist: Iterable[str]) -> str:
-    """Only marketing and system filters can be bypassed by an exact sender match."""
+def block_reason(
+    mail: Mail, own_addresses: Iterable[str], whitelist: Iterable[str], policy: str = "",
+) -> str:
+    """Sender exceptions never bypass loop protection, a block or the sending limits."""
     sender = mail.sender_email.casefold()
     if not valid_address(mail.sender_email):
         return "发件人地址缺失、无效或不唯一"
@@ -41,7 +43,9 @@ def block_reason(mail: Mail, own_addresses: Iterable[str], whitelist: Iterable[s
         if key in {"list-unsubscribe", "list-unsubscribe-post", "list-id"}:
             marketing = True
 
-    if sender in {addr.strip().casefold() for addr in whitelist}:
+    if policy == "block":
+        return "发件人命中黑名单"
+    if policy == "allow" or sender in {addr.strip().casefold() for addr in whitelist}:
         return ""
     if _SYSTEM.match(sender.partition("@")[0]):
         return "发件人为系统或无回复地址"
