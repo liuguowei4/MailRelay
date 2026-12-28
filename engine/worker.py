@@ -10,7 +10,7 @@ from config import Settings
 from config.secrets import Vault
 from engine.processor import Processor
 from mailer import AuthenticationError, MailError, imap_client
-from storage import NotFound, Store
+from storage import NotFound, Store, retention
 
 
 class Worker:
@@ -99,6 +99,11 @@ class Worker:
                 continue
 
     def scan(self, manual: bool = False) -> None:
+        try:
+            retention.run_due(self.store, self.settings.timezone)
+        except Exception as exc:
+            # Maintenance must not stop mailbox checks. A later scan retries the cleanup.
+            logging.warning("Log retention failed (%s)", type(exc).__name__)
         with self._policy_lock:
             processor = self.processor
         accounts = self.store.accounts()

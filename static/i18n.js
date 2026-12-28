@@ -37,6 +37,8 @@ const english = {
   "日期留空不限，时间留空表示全天。跨午夜时，星期和日期按开始日计算。": "Leave dates blank for no date limits, and times blank for all day. Overnight hours count toward the day they start.",
   "模拟测试": "Simulate",
   "执行日志": "Logs",
+  "数据统计": "Analytics",
+  "在「数据统计」点选日期、结果或排行可查看对应的执行日志。导出时默认隐藏地址、规则名称、主题和详情。日志默认长期保留，可在「执行日志」中调整。": "Select a day, result or ranking in Analytics to open matching logs. The default export hides addresses, rule names, subjects and details. Logs are kept indefinitely unless you set a retention period in Logs.",
   "已回复": "Replied",
   "已转发": "Forwarded",
   "演练": "Dry run",

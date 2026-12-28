@@ -1,15 +1,16 @@
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException
 
-from api import accounts, automation, backups
+from api import accounts, automation, backups, logs, retention
 from api.models import CooldownSettings, RecordID, ReplyTemplate, Rule, Simulation, Toggle
 from config import VERSION
 from config.presets import PRESETS
 from engine.replies import prepare_reply
 from engine.worker import Worker
 from mailer import Mail
+from storage.logs import activity
 
 
 def routes(worker: Worker) -> APIRouter:
@@ -19,6 +20,8 @@ def routes(worker: Worker) -> APIRouter:
     router.include_router(accounts.routes(store, worker.vault, cfg.timeout))
     router.include_router(backups.routes(worker))
     router.include_router(automation.routes(store, cfg))
+    router.include_router(logs.routes(store, cfg.timezone))
+    router.include_router(retention.routes(store, cfg))
 
     def cooldown_settings() -> dict:
         override = store.default_cooldown_minutes()
@@ -36,12 +39,12 @@ def routes(worker: Worker) -> APIRouter:
 
     @router.get("/overview")
     def overview() -> dict:
-        midnight = datetime.now(cfg.timezone).replace(hour=0, minute=0, second=0, microsecond=0)
+        today = datetime.now(cfg.timezone).date()
         return {
             "version": VERSION,
-            "features": ["templates", "protection", "schedule"],
-            **store.counts(midnight.timestamp()),
-            "hourly": store.hourly_counts(midnight.timestamp()),
+            "features": ["templates", "protection", "schedule", "reports", "log_tools"],
+            "today": today.isoformat(),
+            **activity(store, today, cfg.timezone),
             "scanning": worker.scanning, "paused": worker.paused, "last_scan": worker.last_scan,
             "poll_interval": cfg.poll_interval, "timezone": str(cfg.timezone),
             "dry_run": worker.settings.dry_run, "desktop": cfg.desktop, **cooldown_settings(),
@@ -107,13 +110,5 @@ def routes(worker: Worker) -> APIRouter:
     @router.delete("/rules/{rule_id}", status_code=204)
     def delete(rule_id: RecordID) -> None:
         store.delete_rule(rule_id)
-
-    @router.get("/logs")
-    def logs(
-        action: Literal["", "replied", "forwarded", "skipped", "dry_run", "failed"] = "",
-        account_id: RecordID | None = None, search: str = Query("", max_length=200),
-        limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=10_000_000),
-    ) -> list[dict]:
-        return store.logs(action, account_id, search.strip(), limit, offset)
 
     return router

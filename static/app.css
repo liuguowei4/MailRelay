@@ -181,7 +181,7 @@ html:lang(en) #coolCustom select { width: 105px }
   header #mode .icon { display: none }
 }
 @media(max-width:530px){
-  #tabs { gap: 12px }
+  #tabs { gap: 3px }
   .tab { flex-direction: column; gap: 5px; font-size: 12px; padding-block: 8px }
   .week-days { gap: 3px }
   .week button { font-size: 12px }
@@ -189,3 +189,4 @@ html:lang(en) #coolCustom select { width: 105px }
   .schedule .split { grid-template-columns: 1fr }
 }
 @media(max-width:380px){ .split { grid-template-columns: 1fr } }
+@media(max-width:360px){ #tabs .tab { font-size: 11px } }

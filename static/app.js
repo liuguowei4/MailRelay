@@ -7,6 +7,7 @@ const tabs = {
   accounts: ['mail', '邮箱账号'], rules: ['workflow', '规则配置'],
   protection: ['shield-check', '防护管理'],
   simulate: ['flask-conical', '模拟测试'], logs: ['scroll-text', '执行日志'],
+  reports: ['chart-column', '数据统计'],
 };
 const actions = {
   replied: ['violet','已回复'], forwarded: ['blue','已转发'], dry_run: ['amber','演练'],
@@ -48,6 +49,9 @@ async function api(path, method='GET', body) {
     throw Error(t('请输入有效的管理令牌'));
   }
   if (res.status === 204) return;
+  if (res.ok && path.startsWith('logs/export?') && res.headers.get('content-type')?.includes('text/csv')) {
+    return res.blob();
+  }
   if (res.ok && path==='settings/backup/export' && res.headers.get('content-type')?.includes('application/octet-stream')) {
     return res.blob();
   }
@@ -86,8 +90,16 @@ function overview() {
     ).join('');
 }
 
+// Keep addresses and rule names out of browser history when opening a report row.
+let pendingLogFilters = null;
+function openLogFilters(filters) {
+  pendingLogFilters = filters;
+  if (location.hash === '#logs') showTab();
+  else location.hash = 'logs';
+}
+
 function showTab(preserve = false) {
-  const visible = Object.entries(tabs).filter(([key])=>key!=='protection' || supports(key));
+  const visible = Object.entries(tabs).filter(([key])=>!['protection','reports'].includes(key) || supports(key));
   section = visible.some(([key])=>key===location.hash.slice(1)) ? location.hash.slice(1) : 'accounts';
   $('#tabs').innerHTML = visible.map(([key,[symbol,title]]) =>
     `<a href="#${key}" class="tab ${section === key ? 'active' : ''}" ${section===key?'aria-current="page"':''}>${icon(symbol)}${t(title)}</a>`).join('');
@@ -95,7 +107,13 @@ function showTab(preserve = false) {
   if (section === 'rules') showRules();
   if (section === 'protection') Protection.show(preserve);
   if (section === 'simulate') showSimulation(preserve && $('#simulation'));
-  if (section === 'logs') showLogs(preserve && $('#filters'));
+  if (section === 'reports') Reports.show(preserve);
+  if (section === 'logs') {
+    if (supports('log_tools')) Logs.show(preserve, pendingLogFilters);
+    else showLogs(preserve && $('#filters'));
+    if (pendingLogFilters) $('#tabs').scrollIntoView({block:'start'});
+  }
+  pendingLogFilters = null;
 }
 
 function empty(symbol, title, message, button='') {
@@ -353,6 +371,7 @@ function showHelp() {
   <b>${t('2　配置规则')}</b><p class="muted">${t('按优先级从小到大检查，只执行首条命中规则。可自定义标题，在正文中插入图片和分割线，点击「预览回复」检查排版。每个账号按发件人记录回复时间。可在运行设置调整默认冷却期，或在单条规则里单独指定。')}</p>
   ${supports('schedule')?`<p class="muted">${t('在「自动回复」里套用模板，再展开「生效时间」选择日期、星期和时段。模板只复制标题和正文，不会替你设置时间。需要拦截某个发件人或解除冷却时，请打开「防护管理」。')}</p>`:''}
   <b>${t('3　模拟来信')}</b><p class="muted">${t('切到模拟测试，检查规则、回复模板和防循环结果。模拟不会发送或写入日志。没有账号时，也可以测试全局规则。')}</p>
+  ${supports('reports')?`<p class="muted">${t('在「数据统计」点选日期、结果或排行可查看对应的执行日志。导出时默认隐藏地址、规则名称、主题和详情。日志默认长期保留，可在「执行日志」中调整。')}</p>`:''}
   <b>${t('4　查看日志并决定是否实发')}</b><p class="muted">${t('演练会记入日志，已处理的邮件不会因关闭演练而补发。要真实发送，请{step}，同时关闭目标规则的演练开关。',{step:state.desktop?t('在 MailRelay 桌面窗口关闭全局演练'):t('将 .env 的 DRY_RUN 设为 false 并重启')})}</p>`);
 }
 
@@ -442,6 +461,7 @@ function renderSimulation(data, r) {
   if (r.reply_subject) replyPreview($('#replyPreview',result),r);
 }
 
+// A source installation may still be serving the dashboard from a pre-1.3 worker.
 let page = 0, logRequest = 0;
 function showLogs(previous) {
   if (!previous) page = 0;
@@ -481,6 +501,7 @@ async function refresh(full = false) {
   if (full || !section) showTab();
   else if (section==='accounts' && prev!==JSON.stringify(accounts)) showAccounts();
   else if (section==='protection') Protection.refresh();
+  else if (section==='reports') Reports.refresh();
   else if (section==='rules' && (priorMode!==state.dry_run || priorMinutes!==state.cooldown_minutes || JSON.stringify(priorRules)!==JSON.stringify(rules))) showRules();
 }
 function errorMessage(err) {
@@ -509,7 +530,7 @@ async function perform(button) {
     toast({pause:t('已暂停定时检查'),resume:t('已恢复定时检查'),scan:accounts.some(a=>a.enabled)?t('已开始检查邮箱'):t('检查完成，暂无启用的邮箱')}[act]);
     await refresh();
     if (act==='scan') {
-      if (section==='logs') await loadLogs();
+      if (section==='logs') await refreshLogs();
       if (state.scanning) setTimeout(monitor,900);
     }
     return;
@@ -581,13 +602,17 @@ document.addEventListener('mailrelay-language', () => {
   }
 });
 initLanguagePicker();
+function refreshLogs() {
+  if (supports('log_tools')) return Logs.refresh();
+  if (!$('#logs details[open]')) return loadLogs();
+}
 async function monitor() {
   if (loading || (document.hidden && state) || dialog.open) return;
   loading = true;
   try {
     const scanning = state?.scanning;
     await refresh();
-    if (section==='logs' && !$('#logs details[open]')) await loadLogs();
+    if (section==='logs') await refreshLogs();
     if (scanning && state.scanning) setTimeout(monitor,1500);
   } catch(e) {
     if (!dialog.open) {

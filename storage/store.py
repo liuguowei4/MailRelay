@@ -8,6 +8,8 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any, Literal
 
+from .logs import Filters, page
+
 Record = dict[str, Any]
 Table = Literal["accounts", "rules"]
 _FIELDS = {
@@ -322,24 +324,7 @@ class Store:
         self, action: str = "", account_id: int | None = None, search: str = "",
         limit: int = 50, offset: int = 0,
     ) -> list[Record]:
-        conditions, values = [], []
-        if action:
-            conditions.append("action = ?")
-            values.append(action)
-        if account_id is not None:
-            conditions.append("account_id = ?")
-            values.append(account_id)
-        if search:
-            fields = ("account_email", "sender", "subject", "rule_name", "reason")
-            conditions.append("(" + " OR ".join(f"instr(lower({field}), lower(?))" for field in fields) + ")")
-            values.extend([search] * len(fields))
-        where = " WHERE " + " AND ".join(conditions) if conditions else ""
-        with self._connect() as db:
-            rows = db.execute(
-                f"SELECT * FROM message_logs{where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-                (*values, limit, offset),
-            )
-            return [dict(row) for row in rows]
+        return page(self, Filters(action, account_id, search), limit, offset, count=False)["entries"]
 
     def counts(self, since: float) -> dict[str, int]:
         with self._connect() as db:
@@ -348,19 +333,6 @@ class Store:
                 "AND action IN ('replied', 'forwarded') GROUP BY action", (since,),
             )
             return {"replied": 0, "forwarded": 0, **dict(rows)}
-
-    def hourly_counts(self, since: float) -> dict[str, list[int]]:
-        """Today's actual deliveries in 24 elapsed-hour buckets, oldest first."""
-        series = {"replied": [0] * 24, "forwarded": [0] * 24}
-        with self._connect() as db:
-            for action, hour, count in db.execute(
-                "SELECT action, CAST((created_at - ?) / 3600 AS INTEGER) AS hour, count(*) "
-                "FROM message_logs WHERE created_at >= ? AND created_at < ? "
-                "AND action IN ('replied','forwarded') GROUP BY action, hour",
-                (since, since, since + 86400),
-            ):
-                series[action][hour] = count
-        return series
 
     def check_limits(
         self, account_id: int, sender: str, action: str, now: float, cooldown_seconds: int,

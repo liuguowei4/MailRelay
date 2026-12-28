@@ -175,6 +175,7 @@ def smoke_test() -> None:
                     "", "i18n.js", "server-messages.js", "backups.js", "app.js", "app.css",
                     "icons.svg", "editor.js", "cooldown.js", "templates.css", "templates.js",
                     "protection.css", "protection.js", "schedule.js",
+                    "logs.css", "logs.js", "reports.css", "reports.js", "retention.js",
                 )
                 if not all(get(path) for path in assets):
                     raise RuntimeError("Missing dashboard assets")
@@ -182,6 +183,10 @@ def smoke_test() -> None:
                     raise RuntimeError("Unexpected desktop profile")
                 if json.loads(get("api/senders"))["entries"] or json.loads(get("api/cooldowns"))["total"]:
                     raise RuntimeError("Unexpected sender records")
+                if json.loads(get("api/logs/page"))["total"] or json.loads(get("api/reports"))["totals"]["total"]:
+                    raise RuntimeError("Unexpected log records")
+                if json.loads(get("api/logs/retention"))["days"] is not None:
+                    raise RuntimeError("Automatic cleanup must be off by default")
                 overview = json.loads(get("api/overview"))
                 if overview["version"] != VERSION or not overview["dry_run"]:
                     raise RuntimeError("Desktop must start in dry run")

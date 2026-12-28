@@ -1,0 +1,81 @@
+#reports { --indigo: #655af3; font-variant-numeric: tabular-nums }
+#reports .report-replied, #reports .report-rules { --tone: var(--indigo) }
+#reports .report-forwarded, #reports .report-senders { --tone: #3190ed }
+#reports .report-dry_run { --tone: #efaf37 }
+#reports .report-skipped { --tone: #a2afc4 }
+#reports .report-failed { --tone: #e85a72 }
+#reports .report-accounts { --tone: #18ac92 }
+.report-tools, .report-tools [role=group], #reportDates { display: flex; align-items: center; gap: 10px }
+.report-tools [role=group] {
+  background: #eaeef6; border-radius: 10px; padding: 3px; gap: 2px; flex-shrink: 0;
+}
+.report-tools [data-days] { border-radius: 7px; padding: 6px 13px; color: #4a5369; font-size: 13px }
+.report-tools [data-days]:hover { color: var(--accent) }
+.report-tools [aria-pressed=true] {
+  color: var(--accent); background: white; font-weight: 600; box-shadow: 0 1px 3px #20315117;
+}
+#reports select { padding: 6px 9px; font-size: 13px; min-width: 0; width: auto; min-height: 35px }
+#reports .report-tools select { margin-left: auto; max-width: 280px; min-height: 38px }
+.report-tools .btn { min-height: 38px }
+#reportDates { flex-wrap: wrap; margin-top: 14px; align-items: end }
+#reportDates input { min-width: 0 }
+#reportDates .hint { align-self: end; padding-block: 10px }
+.report-counts { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); border-bottom: 1px solid var(--line); padding: 10px }
+.report-counts button { display: grid; gap: 3px; padding: 8px 14px; text-align: left; border-radius: 9px; min-width: 0 }
+.report-counts span { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #4a5369 }
+.report-counts strong { font-size: 23px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere }
+.report-counts button:hover, .report-rank button:hover { background: #f4f5ff; color: var(--accent) }
+.report-counts i { width: 9px; height: 9px; border-radius: 3px; background: var(--tone) }
+.report-total i { display: none }
+.report-card h2 { display: flex; align-items: center; gap: 8px }
+.report-card h2 .icon { color: var(--accent) }
+.report-graph { margin: 15px 0 8px }
+.report-empty { background: #f8f9fc; text-align: center; border-radius: 10px; padding: 44px 10px }
+.report-plot { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 10px; font-size: 12px; color: var(--muted) }
+.report-scale { display: flex; flex-direction: column; justify-content: space-between; text-align: right; height: 178px; line-height: 18px }
+.report-scroll { min-width: 0; overflow-x: auto; scrollbar-width: thin; padding: 9px 0 26px }
+.report-columns {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(10px,1fr); height: 160px;
+}
+.report-columns[data-density=week] { grid-auto-columns: minmax(39px,1fr) }
+.report-columns[data-density=month] { grid-auto-columns: minmax(21px,1fr) }
+.report-columns button {
+  position: relative; min-width: 0; display: flex; justify-content: center; height: 160px;
+  background: repeating-linear-gradient(#e9ecf3, #e9ecf3 1px, transparent 1px, transparent 40px);
+  box-shadow: 0 1px #dce1ec;
+}
+.report-columns button:hover, .report-columns button:focus-visible { background-color: #6366f10c }
+.report-columns button:focus-visible { outline-offset: -1px; outline-width: 2px }
+.report-columns svg { width: 72%; max-width: 52px; height: 100% }
+.report-columns rect, .report-rank rect { fill: var(--tone) }
+.report-columns span { position: absolute; top: calc(100% + 4px); white-space: nowrap }
+.report-columns button:first-child:not(:only-child) span { left: min(33%,max(0%,calc(50% - 21px))) }
+.report-columns button:last-child:not(:only-child) span { right: min(33%,max(0%,calc(50% - 21px))) }
+.report-readout { padding: 6px 0 3px; overflow-wrap: anywhere; min-height: 31px }
+.report-ranks, .report-reasons { display: grid; gap: 16px; grid-template-columns: repeat(3,minmax(0,1fr)) }
+.report-reasons { grid-template-columns: repeat(2,minmax(0,1fr)) }
+.report-rank h3 { font-size: 15px; font-weight: 600; margin-bottom: 8px }
+.report-rank .hint { letter-spacing: .03em }
+.report-rank .muted { margin: 20px 0; text-align: center }
+.report-rank button {
+  display: grid; grid-template-columns: 16px minmax(0,1fr) auto; gap: 5px 8px; align-items: baseline;
+  width: 100%; border-radius: 7px; padding-block: 9px; text-align: left; font-size: 13px; overflow-wrap: anywhere;
+}
+.report-rank button svg { grid-column: 2 / -1; border-radius: 3px; background: #f2f4f9 }
+.report-rank button span:first-child { text-align: center }
+@media(max-width:900px) {
+  .report-ranks, .report-reasons { grid-template-columns: minmax(0,1fr) }
+  .report-counts button { padding-inline: 8px }
+}
+@media(max-width:767px) {
+  .report-tools { flex-wrap: wrap }
+  .report-tools [role=group] { width: 100%; gap: 0 }
+  .report-tools [data-days] { flex: 1; padding-inline: 3px; font-size: 12px }
+  #reports .report-tools select { flex: 1; max-width: none }
+  #reportDates label { flex: 1 1 145px }
+  .report-counts { grid-template-columns: repeat(3,minmax(0,1fr)); padding: 6px }
+  .report-counts span { font-size: 12px; gap: 5px }
+  .report-counts strong { font-size: 20px }
+  .report-columns { grid-auto-columns: minmax(19px,1fr) }
+  .report-card h2 { font-size: 16px }
+}

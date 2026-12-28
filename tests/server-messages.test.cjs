@@ -62,6 +62,8 @@ test('translates loop guard decisions, SMTP errors and editor validation', () =>
   const {translateMessage: t} = dashboard();
   assert.equal(t('转发已拦截 · 转发目标为原发件人'), 'Forwarding blocked · The forwarding address is the original sender.');
   assert.equal(t('自动回复 · SMTP 服务器拒绝收件地址'), 'Auto-reply failed · The SMTP server rejected the recipient address.');
+  assert.equal(t('转发 · SMTP 连接或发送超时'), 'Forwarding failed · SMTP connection or send timed out.');
+  assert.equal(t('转发 · SMTP 连接或读取超时'), 'Forwarding failed · SMTP connection or read timed out.');
   assert.equal(t('存在 X-Auto-Response-Suppress 邮件头'), 'The X-Auto-Response-Suppress header is present.');
   assert.equal(t('没有匹配的启用规则'), 'No enabled rule matched.');
   assert.equal(t('回复模板中的图片总大小不能超过 4 MiB'), 'Images in a reply template must total 4 MiB or less.');

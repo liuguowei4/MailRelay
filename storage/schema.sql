@@ -120,3 +120,12 @@ CREATE TABLE IF NOT EXISTS processed_messages (
     uid         INTEGER NOT NULL,
     PRIMARY KEY (account_id, uidvalidity, uid)
 ) WITHOUT ROWID;
+
+-- Local only. A NULL interval keeps all logs, including after an upgrade.
+CREATE TABLE IF NOT EXISTS log_retention (
+    id          INTEGER PRIMARY KEY CHECK(id = 1),
+    days        INTEGER CHECK(days IS NULL OR (typeof(days) = 'integer' AND days BETWEEN 7 AND 3650)),
+    revision    INTEGER NOT NULL DEFAULT 0,
+    last_cutoff REAL
+);
+INSERT OR IGNORE INTO log_retention(id) VALUES (1);

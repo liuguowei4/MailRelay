@@ -3,12 +3,12 @@
   <h1>MailRelay</h1>
   <p><strong>自托管的邮箱自动回复与转发工具</strong></p>
   <p>Self-hosted email auto-replies and forwarding over IMAP and SMTP.<br>Preview rules before sending. Run on Windows, from source, or with Docker.</p>
-  <p><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://github.com/liuguowei4/MailRelay/releases/latest">版本下载 / Releases</a> · <a href="RELEASE_NOTES.md">v1.2.0 更新说明</a> · <a href="LICENSE">MIT</a></p>
+  <p><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://github.com/liuguowei4/MailRelay/releases/latest">版本下载 / Releases</a> · <a href="RELEASE_NOTES.md">v1.3.0 更新说明</a> · <a href="LICENSE">MIT</a></p>
 </div>
 
 MailRelay 定时检查一个或多个邮箱的未读来信，按规则自动回复、转发，或同时执行两项操作。你可以用它给旧邮箱的来信发送地址变更通知，在非工作时间告知预计回复时间，或把特定主题的邮件转给同事。管理台、规则和处理记录都在你自己的电脑或服务器上。
 
-**[下载 Windows x64 免安装版](https://github.com/liuguowei4/MailRelay/releases/latest/download/MailRelay-Windows-x64.exe)** · [先模拟一封来信](#先模拟一封来信) · [接入邮箱](#接入邮箱与开启实发) · [规则与模板](#规则与模板) · [防护管理](#防护管理) · [备份与升级](#备份与升级) · [源码与 Docker](#源码与-docker) · [常见问题](#常见问题) · [API 与开发](#api-与开发)
+**[下载 Windows x64 免安装版](https://github.com/liuguowei4/MailRelay/releases/latest/download/MailRelay-Windows-x64.exe)** · [先模拟一封来信](#先模拟一封来信) · [接入邮箱](#接入邮箱与开启实发) · [规则与模板](#规则与模板) · [防护管理](#防护管理) · [统计与日志](#数据统计与执行日志) · [备份与升级](#备份与升级) · [源码与 Docker](#源码与-docker) · [常见问题](#常见问题) · [API 与开发](#api-与开发)
 
 ## Windows 免安装版
 
@@ -56,7 +56,7 @@ MailRelay 只读抓取邮件，保留已读状态。已记录为演练、未命�
 1. **准备邮箱。** 在服务商处开启 IMAP 和 SMTP，按要求获取客户端授权码或应用专用密码。支持用户名和密码式认证，无法直接接入仅允许 OAuth 的账号。
 2. **测试连接。** 在「邮箱账号 → 添加邮箱」中选择 Gmail、QQ 邮箱、网易 163、腾讯企业邮、阿里企业邮箱，或自定义主机、端口和加密方式。只支持 SSL/TLS 或 STARTTLS，并校验证书。点击「测试连接」分别验证 IMAP 和 SMTP 登录，测试本身不会发信。修改邮箱地址或连接参数时须重填凭据。
 3. **先完成同步。** 保持全局演练和「仅处理新邮件（推荐）」开启，启用账号并点「保存邮箱」。点「立即检查一次」，等账号从「仅新邮件 · 等待首次同步」变为「仅新邮件」。测试连接成功并不代表已同步。
-4. **用真实来信演练。** 从另一个邮箱发送主题含「咨询」的新邮件，保持未读，再点「立即检查一次」。打开「执行日志」，按账号、结果或关键词筛选。若示例中的两项动作都通过检查，会出现两条演练记录。
+4. **用真实来信演练。** 从另一个邮箱发送主题含「咨询」的新邮件，保持未读，再点「立即检查一次」。打开「数据统计」，点击「演练」卡片查看执行日志。若两项动作都通过检查，应能找到这封邮件的两条演练记录。点击记录核对回复预览和转发目标。
 5. **核对实发范围。** 将转发目标改为有权接收这些邮件的地址，或关闭转发。检查回复内容、账号范围、生效时间、发件人名单、附件和其他启用的规则，取消目标规则的「演练模式（Dry-Run）」并保存。
 
 ### 关闭全局演练
@@ -137,6 +137,32 @@ MailRelay 只读抓取邮件，保留已读状态。已记录为演练、未命�
 - **自动拦截。** 自动回信、退信、已配置账号自身的来信、常见系统地址和带退订特征的邮件会被过滤。检查 `Auto-Submitted`、`X-Auto-Response-Suppress`、`Precedence` 等邮件头。转发目标不能是当前账号、原发件人、已识别的原收件人或转发链中的地址。
 - **共用发信上限。** 每账号默认每分钟 5 次、每小时 50 次，按滚动窗口计算。一次回复加一次转发计两次。超过上限的动作会跳过并记入日志。
 
+## 数据统计与执行日志
+
+### 从统计查到单条记录
+
+1. 打开「数据统计」，选择近 7、30、90 天或自定日期（含首尾，最多 90 天），可限定收件邮箱。「每日趋势」可切换全部结果或单独查看回复、转发、演练、跳过和失败。下方列出规则、发件人、收件邮箱、跳过原因和失败原因各自的前五名。
+2. 点击数字、日期或排行，进入已带相应筛选条件的「执行日志」。也可按日期、结果、收件邮箱、完整规则名和完整发件人地址组合筛选，或用关键词搜索地址、主题、规则和详情。修改文本或日期后点「查询」。每页显示 25 条，点击记录查看或复制详情。
+3. 例如，点击「跳过原因」中的「自动回复冷却期」，再输入发件人地址并查询，即可核对该发件人每次被拦截时的剩余冷却时间。
+
+**如何计数。** 日期按服务的 `TIMEZONE` 划分自然日，使用日志写入时间。统计按日志条数计数，一封邮件同时回复和转发计两条，巡检连接失败等故障也会计入。顶部今日回复和转发数只计成功实发。真实来信的演练会写日志，模拟测试和模板预览不会。排行沿用处理时的规则名和邮箱地址，同名规则合并统计，改名后历史条目保留原名。
+
+### 导出 CSV
+
+在「执行日志」中先查询，再点「导出 CSV」。导出包含下载时符合条件的**所有页**。
+
+- **隐私版（推荐）**只保留时间、结果和本次导出的收件邮箱、发件人、规则替代编号（如 `M1`、`S1`、`R1`），省略主题和详情。
+- **完整版**包含真实邮箱地址、规则名、邮件主题和原始详情，可能包含演练回复正文。管理台须勾选确认后才能下载。请妥善保管文件。
+- CSV 使用带 BOM 的 UTF-8 编码。对首个有效字符为 `=`、`+`、`-`、`@` 或其全角形式的值，程序会在开头添加单引号，降低表格软件将其作为公式执行的风险。每次最多 **50,000 条、32 MiB**，超过任一限制会拒绝导出，请缩小日期范围后分批下载。
+
+### 日志保留
+
+**自动清理默认关闭。清理适用于所有邮箱，忽略当前筛选条件，删除后无法撤销。** 先导出需要保存的日志，再打开「执行日志 → 日志保留」。
+
+1. 选择「仅清理这一次」或「设置自动清理」，填写保留天数（7 至 3650 天，含今天）。例如保留 7 天会留下今天和之前 6 个自然日的记录。
+2. 点「预览清理」，核对时区、截止日期和将删除的条数。预览不会删除数据。确认后立即清理，统计随之更新。邮件、去重记录、冷却期和发信额度不受影响。
+3. 一次性清理保留原有自动清理设置。启用自动清理后，后续每天首次巡检时执行清理，可在同一窗口点「关闭自动清理」。
+
 ## 备份与升级
 
 ### 加密导出与恢复
@@ -144,16 +170,16 @@ MailRelay 只读抓取邮件，保留已读状态。已记录为演练、未命�
 **备份包含邮箱密码或授权码。任何能管理此实例的人都可以自选口令导出凭据。** 免安装版只适合可信的个人电脑。共享或远程环境请使用源码版或 Docker，配置高强度随机 `ADMIN_TOKEN` 和 HTTPS 反向代理，限制访问来源。
 
 1. 打开右上角「运行设置 → 配置备份 → 加密导出」。输入并确认独立的 12–256 字符口令，点击「下载备份」。请分开保管 `.mrb` 文件与口令，遗忘口令后无法解密。
-2. 目标实例须**没有邮箱、规则、个人模板和管理台名单条目**。内置模板和环境变量白名单不影响恢复。在「运行设置 → 配置备份 → 恢复备份」选择可信的 `.mrb` 文件，输入原备份口令，点「确认恢复」。支持 v1.1.0 备份。每个文件最多 16 MiB，上述四类各最多 5,000 条。
+2. 目标实例须**没有邮箱、规则、个人模板和管理台名单条目**。内置模板和环境变量白名单不影响恢复。在「运行设置 → 配置备份 → 恢复备份」选择可信的 `.mrb` 文件，输入原备份口令，点「确认恢复」。支持 v1.1.0 和 v1.2.0 备份。每个文件最多 16 MiB，上述四类各最多 5,000 条。
 3. 恢复会更新默认冷却期，凭据用目标实例的密钥重新加密。所有邮箱均停用并设为「仅新邮件」，所有规则强制开启演练。核对规则、时区、模板、名单、转发地址和全局模式后，再逐个启用邮箱，等待首次同步并测试。
 
-`.mrb` 使用独立口令和 AES-256-GCM 加密，包含邮箱配置与凭据、规则及生效时间、个人模板、内嵌图片、管理台黑白名单和默认冷却期。邮件、执行日志、去重和冷却记录、同步进度、主密钥和环境变量（包括 `SENDER_WHITELIST`）不随文件迁移。换机前请停止旧实例，避免两边同时处理邮件。
+`.mrb` 使用独立口令和 AES-256-GCM 加密，包含邮箱配置与凭据、规则及生效时间、个人模板、内嵌图片、管理台黑白名单和默认冷却期。邮件、执行日志、日志保留设置、去重和冷却记录、同步进度、主密钥和环境变量（包括 `SENDER_WHITELIST`）不随文件迁移。换机前请停止旧实例，避免两边同时处理邮件。
 
-### 升级至 v1.2.0
+### 升级至 v1.3.0
 
 先阅读 [更新说明](RELEASE_NOTES.md)。**原有实发设置会保留。** 如需先检查配置，升级前请切换到演练。退出旧版或停止服务，备份完整数据目录或卷，并单独保存密钥。
 
-**不要同时运行新旧版本，也不要用旧版打开升级后的数据库。** 旧版会忽略新日期、星期和名单限制，可能误发。若需回退，先退出新版，再恢复升级前的完整数据和密钥。恢复旧副本会丢失备份后的处理记录，请先用演练模式核对未读邮件。
+**不要同时运行新旧版本，也不要用旧版打开升级后的数据库。** v1.1.0 及更早版本会忽略日期、星期等限制，可能误发。若需回退，先退出新版，再恢复升级前的完整数据和密钥。恢复旧副本会丢失备份后的处理记录，请先用演练模式核对未读邮件。
 
 | 部署方式 | 更新步骤 |
 | --- | --- |
@@ -161,7 +187,7 @@ MailRelay 只读抓取邮件，保留已读状态。已记录为演练、未命�
 | 源码 | 保留 `.env` 和数据目录，更新代码后重新运行启动脚本 |
 | Docker | 保留原 Compose 项目名和数据卷，更新代码后执行 `docker compose up -d --build`。若更换了目录，可用 `docker compose -p 原项目名 up -d --build` 指向原项目 |
 
-启动时程序会自动更新数据库，无需导入 `.mrb`。已有规则保留原时段，新增日期和星期默认不限。刷新管理台，在「运行设置 → 配置备份」核对版本，检查每个账号的收信范围和规则演练状态。
+启动时程序会自动更新数据库，无需导入 `.mrb`。从 v1.2.0 升级会保留规则生效时间、名单和历史日志，自动清理默认关闭。刷新管理台，在「运行设置 → 配置备份」核对版本，检查每个账号的收信范围和规则演练状态。
 
 ## 源码与 Docker
 
@@ -201,7 +227,7 @@ docker compose logs -f mailrelay
 | `MASTER_KEY` | 空 | Fernet 密钥，留空时在数据目录自动生成 `master.key` |
 | `ADMIN_TOKEN` | 空 | 非本机监听时必须设置的管理令牌 |
 | `DRY_RUN` | `true` | 开启后所有规则仅演练 |
-| `TIMEZONE` | `Asia/Shanghai` | 规则生效时间、模拟测试和今日统计的时区 |
+| `TIMEZONE` | `Asia/Shanghai` | 规则生效时间、模拟测试、统计、日志筛选、导出和清理的时区 |
 | `POLL_INTERVAL` / `MAIL_TIMEOUT` | 30 / 15 | 每轮结束后的等待秒数和邮件连接、读写超时秒数 |
 | `BATCH_SIZE` / `MAX_MESSAGE_MB` | 30 / 20 | 每账号每轮最多抓取封数和单封上限（MiB） |
 | `COOLDOWN_HOURS` | 24 | 初始回复间隔。依次优先使用单条规则、管理台默认值、环境配置 |
@@ -210,7 +236,7 @@ docker compose logs -f mailrelay
 
 ### 本地数据与密钥
 
-- 邮箱密码和授权码以 Fernet 密文保存在 `mailrelay.sqlite3`。规则、模板、名单、图片、地址、主题和演练预览可读，日志不会自动清理。请保护数据目录，不要将 `.env`、数据库、密钥或含真实邮件的日志上传到公开仓库。
+- 邮箱密码和授权码以 Fernet 密文保存在 `mailrelay.sqlite3`。规则、模板、名单、图片、地址、主题和演练预览可读，日志默认长期保留。请保护数据目录，不要将 `.env`、数据库、密钥或含真实邮件的日志和 CSV上传到公开仓库。
 - 备份前停止服务，复制完整数据目录，并单独妥善备份密钥。使用 `MASTER_KEY` 时请保存原值。丢失密钥会导致原凭据无法解密。自管密钥可在首次启动前用安装了依赖的 Python 执行 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` 生成。
 - 旧版纯文本模板保留原文，编辑正文并保存后可使用富文本。删除账号会同时清除专属规则、去重与冷却记录，历史日志保留邮箱快照。
 - 使用 HTTPS 反向代理时，代理需保留原始 Host、正确传递协议，并限制可信来源。
@@ -233,7 +259,7 @@ docker compose logs -f mailrelay
 
 | 接口 | 用途 |
 | --- | --- |
-| `GET /api/overview` | 版本 `version`、可用功能 `features`、桌面模式 `desktop`、全局演练 `dry_run`、巡检、统计、预设和阈值 |
+| `GET /api/overview` | 版本 `version`、可用功能 `features`、桌面模式 `desktop`、全局演练 `dry_run`、服务日期 `today` 和时区 `timezone`、巡检、统计、预设和阈值 |
 | `PUT /api/settings/cooldown` | `{"cooldown_minutes":30}` 设置默认冷却，值为 `null` 时恢复环境默认值 |
 | `POST /api/settings/backup/export` | JSON 仅传 `passphrase`，响应是加密的 `.mrb` 文件 |
 | `POST /api/settings/backup/import` | 传 `passphrase` 和 `backup`（文件完整文本）。返回 `accounts`、`rules` 数量。只要个人模板或名单有一项非空，还会返回 `templates`、`senders` 两项数量。目标已有上述配置时返回 409 |
@@ -246,7 +272,15 @@ docker compose logs -f mailrelay
 | `GET/POST /api/senders`、`DELETE /api/senders/{id}` | 查询管理台名单 `entries` 和只读环境名单 `environment`。添加时传 `{"kind":"block","pattern":"@example.org"}`，白名单用 `allow` |
 | `GET /api/cooldowns` | 按 `account_id`、`rule_id`、`search` 筛选，支持 `limit`、`offset`。返回 `entries`、`total`、`cooldown_minutes`，每行含 `remaining_seconds` |
 | `POST /api/cooldowns/clear` | 原样传入查询行的 `account_id`、`sender` 和 `last_reply_at` 三个字段。成功返回 204，记录变动时返回 409，请重新核对 |
-| `GET /api/logs` | 按 `action`、`account_id`、`search` 筛选，使用 `limit` 和 `offset` 分页 |
+| `GET /api/reports` | 可传 `account_id` 和 `days`（1–90，默认 7），或用 `date_start`、`date_end` 指定时段。返回 `totals`、逐日补零的 `daily` 及 `rules`、`senders`、`accounts`、`skipped`、`failed` 排行 |
+| `GET /api/logs`、`GET /api/logs/page` | 前者返回数组，后者返回 `entries` 和 `total`。均支持 `limit`（1–200，分别默认 50、25）与 `offset`（默认 0） |
+| `GET /api/logs/export` | 导出全部匹配记录。默认 `mode=private&lang=zh-CN`，可选 `mode=full`、`lang=en`。超限返回 413 |
+| `GET /api/logs/retention` | 返回保留天数 `days`（`null` 表示关闭自动清理）和版本号 `revision` |
+| `POST /api/logs/retention/preview` | 传 `{"mode":"once","days":30}`，自动清理用 `automatic`。核对返回的 `cutoff_date`、`timezone`、`count` 并保留 `token` |
+| `POST /api/logs/retention/apply` | 传原 `mode`、`days`、预览的 `token` 和 `"confirm": true`。返回 `deleted`、`days`、`revision`。预览失效返回 409，需重新预览 |
+| `POST /api/logs/retention/disable` | 传最新的 `revision` 关闭自动清理，版本不符返回 409 |
+
+日志查询与导出共用筛选字段 `action`、`account_id`、`rule_name`、`sender`、`search`、`date_start`、`date_end`、`account_email`（历史邮箱）、`reason_group`（原因排行中的原始 `name`）。`action` 可选 `replied`、`forwarded`、`dry_run`、`skipped`、`failed`。日期使用 `YYYY-MM-DD`，含首尾。
 
 新建邮箱时 `new_only` 默认 `true`，PUT 省略时保留原值。账号响应中的 `baseline_ready` 表示仅新邮件模式已确定同步起点。`pending_unread` 是上次巡检后尚未处理的未读数（含历史未读），未知时为 `null`。
 
@@ -281,7 +315,7 @@ config/       环境变量、服务商预设、Fernet 密钥
 storage/      SQLite 表结构、迁移和事务
 mailer/       标准库 IMAP / SMTP、MIME 解析和富文本处理
 engine/       轮询、防循环、规则匹配和动作执行
-api/          账号、规则、模板、名单、冷却、模拟、日志和设置
+api/          账号、规则、模板、名单、冷却、模拟、统计、日志查询与导出、日志保留和设置
 static/       原生 JavaScript、Tailwind CSS 和 Lucide 图标
 tests/        离线单元和集成测试
 ~~~
@@ -293,6 +327,7 @@ tests/        离线单元和集成测试
 .venv/bin/python -m unittest discover -v
 .venv/bin/python -m unittest tests.test_worker tests.test_mailer -v
 .venv/bin/python -m unittest tests.test_schedule tests.test_backups -v
+.venv/bin/python -m unittest tests.test_activity tests.test_retention -v
 ~~~
 
 可选用 Node.js 24 运行管理台的离线测试，无需安装 npm 依赖。
