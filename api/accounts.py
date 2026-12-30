@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 
 from api.models import Account, RecordID, Toggle
 from config.secrets import Vault
+from engine.health import HealthAlerts
 from mailer import MailError, imap_client, smtp_client
 from storage import Store
 
@@ -26,20 +27,25 @@ def probe(connect: Callable[[dict, float], None], credentials: dict, timeout: fl
         return {"ok": False, "detail": "连接失败，请检查服务器与授权码"}
 
 
-def routes(store: Store, vault: Vault, timeout: float) -> APIRouter:
+def routes(store: Store, vault: Vault, timeout: float, health: HealthAlerts | None = None) -> APIRouter:
     router = APIRouter(prefix="/accounts")
 
     def data_for(payload: Account, existing: dict | None = None) -> dict:
         data = payload.model_dump(exclude={"password"})
-        if existing and "new_only" not in payload.model_fields_set:
-            # Older clients do not know the preference. Preserve its current value.
-            del data["new_only"]
+        if existing:
+            # Older clients may omit either preference. Preserve it unless
+            # switching to historical unread, which always excludes read mail.
+            for key in ("new_only", "include_read"):
+                if key not in payload.model_fields_set:
+                    del data[key]
+            if data.get("include_read") and not data.get("new_only", existing["new_only"]):
+                raise HTTPException(422, "包含已读邮件时必须仅处理新邮件")
         secret = payload.password.get_secret_value()
         if secret:
             data["password_encrypted"] = vault.encrypt(secret)
         elif existing is None:
             raise HTTPException(422, "请填写密码或授权码")
-        elif any(existing[k] != v for k, v in data.items() if k not in {"enabled", "new_only"}):
+        elif any(existing[k] != v for k, v in data.items() if k not in {"enabled", "new_only", "include_read"}):
             # A stored credential must never be tried against a new endpoint.
             raise HTTPException(422, "修改邮箱或服务器配置后，需重新输入密码或授权码")
         else:
@@ -65,10 +71,13 @@ def routes(store: Store, vault: Vault, timeout: float) -> APIRouter:
             result = {"imap": imap.result(), "smtp": smtp.result()}
         if existing and all(existing[k] == v for k, v in data.items()):
             failed = [v["detail"] for v in result.values() if not v["ok"]]
-            store.set_status(
+            current = store.set_status(
                 account_id, "error" if failed else "ok", " · ".join(failed) or "IMAP 和 SMTP 连接成功",
                 generation=existing["scan_generation"],
             )
+            if current and not failed and health:
+                health.record(account_id, "ok")
+                health.record(account_id, "smtp_ok")
         return result
 
     @router.get("/{account_id}")
@@ -79,7 +88,10 @@ def routes(store: Store, vault: Vault, timeout: float) -> APIRouter:
     def update(account_id: RecordID, payload: Account) -> dict:
         existing = store.account(account_id)
         data = data_for(payload, existing)
-        return public(store.update_account(account_id, data))
+        updated = store.update_account(account_id, data)
+        if health and updated["email"].casefold() != existing["email"].casefold():
+            health.forget(account_id)
+        return public(updated)
 
     @router.patch("/{account_id}")
     def toggle(account_id: RecordID, payload: Toggle) -> dict:
@@ -88,5 +100,7 @@ def routes(store: Store, vault: Vault, timeout: float) -> APIRouter:
     @router.delete("/{account_id}", status_code=204)
     def delete(account_id: RecordID) -> None:
         store.delete_account(account_id)
+        if health:
+            health.forget(account_id)
 
     return router

@@ -121,6 +121,40 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             await self.client.post(probe, json=saved)
             self.assertEqual(self.store.account(aid)["status"], "ok")
 
+    async def test_account_read_scope_is_opt_in_and_preserved_on_legacy_edits(self) -> None:
+        aid = await self.add_account()
+        self.assertFalse(self.store.account(aid)["include_read"])
+        url = f"/api/accounts/{aid}"
+        saved = {**ACCOUNT, "password": ""}
+        for fields in ({"include_read": True, "new_only": False}, {"include_read": 1}):
+            self.assertEqual((await self.client.put(url, json={**saved, **fields})).status_code, 422)
+        enabled = await self.client.put(url, json={**saved, "include_read": True})
+        self.assertTrue(enabled.json()["include_read"])
+        self.assertTrue((await self.client.put(url, json=saved)).json()["include_read"])
+        old = await self.client.put(url, json={**saved, "new_only": False})
+        self.assertFalse(old.json()["include_read"])
+        self.assertEqual((await self.client.put(url, json={**saved, "include_read": True})).status_code, 422)
+
+    async def test_saved_connection_probe_and_account_edits_update_alerts(self) -> None:
+        aid = await self.add_account()
+        alerts = self.app.state.worker.health
+        alerts.record(aid, "auth")
+        alerts.record(aid, "smtp_auth")
+        probe = f"/api/accounts/test?account_id={aid}"
+        with patch.object(imap_client, "test_connection"), patch.object(smtp_client, "test_connection"):
+            await self.client.post(probe, json={**ACCOUNT, "smtp_host": "other.example.org"})
+            self.assertEqual(len(alerts.snapshot()["active"]), 2)
+            await self.client.post(probe, json={**ACCOUNT, "password": ""})
+            self.assertEqual(alerts.snapshot()["active"], [])
+            alerts.record(aid, "send")
+            await self.client.post(probe, json={**ACCOUNT, "password": ""})
+            self.assertEqual(alerts.snapshot()["active"][0]["event"], "send")
+        await self.client.put(f"/api/accounts/{aid}", json={**ACCOUNT, "email": "new@example.org"})
+        self.assertEqual(alerts.snapshot(), {"active": [], "recovered": []})
+        alerts.record(aid, "auth")
+        await self.client.delete(f"/api/accounts/{aid}")
+        self.assertEqual(alerts.snapshot(), {"active": [], "recovered": []})
+
     async def test_rule_crud_and_read_only_simulation_with_live_settings(self) -> None:
         aid = await self.add_account()
         rule = {**RULE, "account_id": aid}

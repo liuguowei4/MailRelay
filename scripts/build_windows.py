@@ -20,6 +20,7 @@ STATIC = (
     "i18n.js", "server-messages.js", "inbox.svg", "index.html", "logo.svg", "tailwind.css",
     "templates.css", "templates.js", "protection.css", "protection.js", "schedule.js",
     "logs.css", "logs.js", "reports.css", "reports.js", "retention.js",
+    "failures.css", "failures.js", "conflicts.js", "updates.js",
     "LICENSE-lucide.txt", "LICENSE-tailwindcss.txt",
 )
 

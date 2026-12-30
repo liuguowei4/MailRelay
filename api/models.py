@@ -40,8 +40,15 @@ class Account(Input):
     smtp_security: Security = "ssl"
     enabled: bool = True
     new_only: bool = Field(default=True, strict=True)
+    include_read: bool = Field(default=False, strict=True)
 
     _validate_email = field_validator("email")(email_address)
+
+    @model_validator(mode="after")
+    def scope(self) -> Self:
+        if self.include_read and not self.new_only:
+            raise ValueError("包含已读邮件时必须仅处理新邮件")
+        return self
 
     @field_validator("password")
     @classmethod

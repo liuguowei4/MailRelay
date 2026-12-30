@@ -14,7 +14,7 @@ from email.message import EmailMessage
 from email.parser import BytesParser
 from email.utils import format_datetime, make_msgid
 
-from . import AuthenticationError, Mail, MailError, one_line, valid_address
+from . import AuthenticationError, Mail, MailError, NotSent, one_line, valid_address
 from .rich_text import RichText
 
 _MESSAGE_ID = re.compile(r"<[^\s<>@]+@[^\s<>@]+>", re.ASCII)
@@ -129,6 +129,9 @@ def _connection(account: dict, timeout: float) -> Iterator[smtplib.SMTP]:
     mode = account["smtp_security"]
     context = ssl.create_default_context()
     client = None
+    # Before login completes no message bytes can have reached the server.
+    # Once send_message starts, a disconnect can also mean a lost final ACK.
+    failure = NotSent
     try:
         if mode == "ssl":
             client = smtplib.SMTP_SSL(host, port, context=context, timeout=timeout)
@@ -136,21 +139,28 @@ def _connection(account: dict, timeout: float) -> Iterator[smtplib.SMTP]:
             client = smtplib.SMTP(host, port, timeout=timeout)
             client.starttls(context=context)
         else:
-            raise MailError("SMTP 必须启用 SSL 或 STARTTLS")
+            raise NotSent("SMTP 必须启用 SSL 或 STARTTLS")
         client.login(account["email"], account["password"])
+        failure = MailError
         yield client
     except smtplib.SMTPAuthenticationError:
         raise AuthenticationError("SMTP 登录失败，请检查授权码及 SMTP 服务开关") from None
     except smtplib.SMTPRecipientsRefused:
-        raise MailError("SMTP 服务器拒绝收件地址") from None
+        raise NotSent("SMTP 服务器拒绝收件地址") from None
+    except smtplib.SMTPSenderRefused:
+        raise NotSent("SMTP 服务器拒绝发件地址") from None
+    except smtplib.SMTPDataError as exc:
+        if 400 <= exc.smtp_code < 600:
+            raise NotSent("SMTP 服务器拒绝邮件内容") from None
+        raise MailError("SMTP 发送失败，请检查账号配置") from None
     except smtplib.SMTPNotSupportedError:
-        raise MailError("SMTP 服务器不支持所需的加密或认证方式") from None
+        raise NotSent("SMTP 服务器不支持所需的加密或认证方式") from None
     except ssl.SSLError:
-        raise MailError("SMTP TLS 握手或证书校验失败") from None
+        raise failure("SMTP TLS 握手或证书校验失败") from None
     except TimeoutError:
-        raise MailError("SMTP 连接或发送超时") from None
+        raise failure("SMTP 连接或发送超时") from None
     except (OSError, UnicodeError):
-        raise MailError("SMTP 操作失败，请检查主机、端口与邮箱设置") from None
+        raise failure("SMTP 操作失败，请检查主机、端口与邮箱设置") from None
     finally:
         if client is not None:
             # A failed QUIT after a successful DATA must not look like a failed send.
@@ -170,7 +180,7 @@ def _send(account: dict, msg: EmailMessage, timeout: float) -> None:
     with _connection(account, timeout) as client:
         refused = client.send_message(msg, from_addr=account["email"], to_addrs=[str(msg["To"])])
         if refused:
-            raise MailError("SMTP 服务器拒绝收件地址")
+            raise NotSent("SMTP 服务器拒绝收件地址")
 
 
 def send_reply(

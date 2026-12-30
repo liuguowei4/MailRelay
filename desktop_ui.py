@@ -11,6 +11,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from config import VERSION
+from engine.health import HealthAlerts
 from storage import Conflict
 import windows_tray
 
@@ -20,28 +21,15 @@ if TYPE_CHECKING:
     from engine.worker import Worker
 
 
-class HealthAlerts:
-    """One notice per incident. Re-arm only after the account recovers."""
-
-    def __init__(self, emit: Callable[[str], None]) -> None:
-        self._emit = emit
-        self._failures: dict[int, int] = {}
-        self._alerted: dict[int, str] = {}
-
-    def record(self, account_id: int, event: str) -> None:
-        if event == "ok":
-            self._failures.pop(account_id, None)
-            self._alerted.pop(account_id, None)
-            return
-        count = self._failures.get(account_id, 0) + 1
-        self._failures[account_id] = count
-        previous = self._alerted.get(account_id)
-        if event == "auth" and previous != "auth":
-            self._alerted[account_id] = "auth"
-            self._emit("auth")
-        elif count >= 3 and not previous:
-            self._alerted[account_id] = "error"
-            self._emit("error")
+# Avoid displaying mailbox addresses, recipients or other message data on the lock screen.
+_NOTICES = {
+    "auth": "收信登录失败，请检查授权码。\nIMAP sign-in failed. Check your app password.",
+    "error": "连续三次巡检异常，请查看失败处理中心。\nThree checks failed. Open the failure center.",
+    "smtp_auth": "发信登录失败，请检查授权码。\nSMTP sign-in failed. Check your app password.",
+    "send": "发信异常，请查看失败处理中心。\nSending problem. Open the failure center.",
+    "recovered": "邮箱巡检已恢复。\nMailbox checks have recovered.",
+    "smtp_recovered": "发信服务已恢复，请核对之前的失败记录。\nSMTP recovered. Check earlier failures.",
+}
 
 
 @dataclass(frozen=True)
@@ -94,7 +82,7 @@ def confirm_live(root: tk.Tk, snapshot: LiveReview) -> bool | None:
     line("此选择适用于所有邮箱并在重启后保留。\nThis choice applies to all mailboxes and persists after restart.")
     for flag, label in (
         (True, "仅处理下次成功同步后到达的新邮件（推荐）\nNew mail after the next successful sync (recommended)"),
-        (False, "也处理尚未处理的历史未读邮件，可能批量发信\nInclude existing unread mail. This may send many messages."),
+        (False, "包含历史未读，关闭所有邮箱的已读处理，可能批量发信\nUnread only, including backlog. This may send many messages."),
     ):
         tk.Radiobutton(popup, text=label, value=flag, variable=scope, bg="white", activebackground="white",
                        fg="#172137" if flag else "#a0590c", font=FONT, anchor="w",
@@ -245,12 +233,8 @@ def show_launcher(root: tk.Tk, service: LocalService, *, start_hidden: bool,
             service.pause(event == "pause")
         elif event == "quit":
             quit_app()
-        elif tray and event in ("auth", "error"):
-            # No sender, mailbox, server error or message data on the lock screen.
-            message = ("邮箱登录失败，请在管理台检查授权码。\nSign-in failed. Check your app password."
-                       if event == "auth" else
-                       "邮箱连续三次巡检异常，请查看执行日志。\nThree checks failed. Review the logs.")
-            tray.notify("MailRelay", message)
+        elif tray and event in _NOTICES:
+            tray.notify("MailRelay", _NOTICES[event])
 
     last_status = None
 

@@ -1,10 +1,13 @@
 """Exercise the scheduler, SQLite, guards and MIME construction without network access."""
 import asyncio
+import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event, Lock
 from unittest.mock import MagicMock, call, patch
 
 from cryptography.fernet import Fernet
@@ -227,6 +230,101 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         worker.scan()
         worker.scan()
         self.assertEqual([c.args[0] for c in self.box.fetch.call_args_list], [1, 2, 1])
+
+    def test_delivery_alert_requires_a_clean_send_to_recover(self) -> None:
+        events = []
+        self.worker.health.emit = events.append
+        self.send.side_effect = [TimeoutError(), {}, {}]
+        with self.assertLogs(level="WARNING"):
+            self.worker.scan()  # reply fails, forwarding succeeds
+        self.worker.scan()  # empty inbox
+        self.assertEqual(events, ["send"])
+        self.box.unseen.return_value = [2]
+        self.worker.scan()  # cooldown applies to replies only
+        self.assertEqual(events, ["send", "smtp_recovered"])
+
+    def test_scan_workers_configuration(self) -> None:
+        with patch("config.load_dotenv"), patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(Settings.load().scan_workers, 3)
+            for n in (0, 1, 8, 9):
+                os.environ["SCAN_WORKERS"] = str(n)
+                if n in (1, 8):
+                    self.assertEqual(Settings.load().scan_workers, n)
+                else:
+                    with self.assertRaisesRegex(ValueError, "SCAN_WORKERS"):
+                        Settings.load()
+
+    def add_mailboxes(self) -> None:
+        for index in range(3):
+            self.store.create_account({
+                "email": f"mailbox{index}@example.org", "password_encrypted": self.vault.encrypt("test"),
+                "imap_host": "imap.example.org", "imap_port": 993, "imap_security": "ssl",
+                "smtp_host": "smtp.example.org", "smtp_port": 465, "smtp_security": "ssl",
+                "enabled": index != 2,
+            })
+
+    def test_slow_or_failed_mailbox_does_not_delay_others_and_limit_is_respected(self) -> None:
+        self.add_mailboxes()
+        worker = Worker(self.store, self.vault, replace(self.cfg, scan_workers=2))
+        first, both, release, third = Event(), Event(), Event(), Event()
+        lock = Lock()
+        calls = []
+
+        def scan(account, manual, processor):
+            with lock:
+                calls.append(account["id"])
+                if len(calls) == 2:
+                    both.set()
+            if account["id"] == 1:
+                first.wait(5)
+            elif account["id"] == 2:
+                release.wait(5)
+                raise MailError("IMAP 连接中断")
+            else:
+                third.set()
+            return "ok"
+
+        with patch.object(worker, "_scan_account", scan), ThreadPoolExecutor(max_workers=1) as driver:
+            with self.assertLogs(level="WARNING"):
+                job = driver.submit(worker.scan)
+                try:
+                    self.assertTrue(both.wait(5))
+                    self.assertCountEqual(calls, [1, 2])
+                    release.set()
+                    self.assertTrue(third.wait(5))
+                finally:
+                    release.set()
+                    first.set()
+                job.result(timeout=5)
+        self.assertCountEqual(calls, [1, 2, 3])
+        self.assertEqual(self.store.account(2)["status"], "error")
+        self.assertEqual(len(self.store.logs(action="failed")), 1)
+
+    def test_stop_cancels_queued_mailboxes_and_waits_for_active_scans(self) -> None:
+        self.add_mailboxes()
+        worker = Worker(self.store, self.vault, replace(self.cfg, scan_workers=2))
+        started, release = Event(), Event()
+        calls = []
+        lock = Lock()
+
+        def scan(account, manual, processor):
+            with lock:
+                calls.append(account["id"])
+                if len(calls) == 2:
+                    started.set()
+            release.wait(5)
+            return None
+
+        with patch.object(worker, "_scan_account", scan), ThreadPoolExecutor(max_workers=1) as driver:
+            job = driver.submit(worker.scan)
+            try:
+                self.assertTrue(started.wait(5))
+                worker.stop()
+                self.assertFalse(job.done())
+            finally:
+                release.set()
+            job.result(timeout=5)
+        self.assertCountEqual(calls, [1, 2])
 
     async def test_paused_manual_scan_then_resume_and_reconnect(self) -> None:
         loop = asyncio.get_running_loop()

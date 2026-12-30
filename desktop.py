@@ -22,7 +22,7 @@ import webbrowser
 import uvicorn
 
 from config import VERSION, Settings
-from desktop_ui import HealthAlerts, show_launcher
+from desktop_ui import show_launcher
 from main import create_app
 
 
@@ -92,7 +92,6 @@ class LocalService(threading.Thread):
         self.folder = folder
         self.open_request = folder / OPEN_REQUEST
         self.events: SimpleQueue[str] = SimpleQueue()
-        self.health = HealthAlerts(self.events.put)
         self.loop: asyncio.AbstractEventLoop | None = None
         self.sock = reserve_socket(port)
         try:
@@ -103,7 +102,7 @@ class LocalService(threading.Thread):
             self.url = f"http://{HOST}:{settings.port}/"
             app = create_app(settings)
             self.worker = app.state.worker
-            self.worker.on_health = self.health.record
+            self.worker.health.emit = self.events.put
             self.server = uvicorn.Server(uvicorn.Config(
                 app, host=HOST, port=settings.port, log_config=None, access_log=False,
                 loop="asyncio", http="h11", ws="none", lifespan="on", workers=1, proxy_headers=False,
@@ -176,6 +175,7 @@ def smoke_test() -> None:
                     "icons.svg", "editor.js", "cooldown.js", "templates.css", "templates.js",
                     "protection.css", "protection.js", "schedule.js",
                     "logs.css", "logs.js", "reports.css", "reports.js", "retention.js",
+                    "failures.css", "failures.js", "conflicts.js", "updates.js",
                 )
                 if not all(get(path) for path in assets):
                     raise RuntimeError("Missing dashboard assets")
@@ -188,6 +188,8 @@ def smoke_test() -> None:
                 if json.loads(get("api/logs/retention"))["days"] is not None:
                     raise RuntimeError("Automatic cleanup must be off by default")
                 overview = json.loads(get("api/overview"))
+                if overview["health"]["active"] or json.loads(get("api/failures"))["total"]:
+                    raise RuntimeError("Unexpected alerts in an empty profile")
                 if overview["version"] != VERSION or not overview["dry_run"]:
                     raise RuntimeError("Desktop must start in dry run")
                 for paused in (True, False):

@@ -19,7 +19,11 @@ class MailError(RuntimeError):
     """Safe to display: never include credentials or remote response text."""
 
 
-class AuthenticationError(MailError):
+class NotSent(MailError):
+    """SMTP submission never began or was explicitly refused."""
+
+
+class AuthenticationError(NotSent):
     """The IMAP or SMTP server rejected the supplied credentials."""
 
 
@@ -44,6 +48,7 @@ class Mail:
     recipients: tuple[str, ...] = ()
     headers: dict[str, str] = field(default_factory=dict)
     attachments: tuple[Attachment, ...] = ()
+    raw_digest: str = field(default="", repr=False, compare=False)
 
 
 def valid_address(value: str) -> bool:

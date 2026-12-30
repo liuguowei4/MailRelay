@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 
 def _number(name: str, default: int, maximum: int) -> int:
@@ -39,6 +39,7 @@ class Settings:
     per_minute: int = 5
     per_hour: int = 50
     batch_size: int = 30
+    scan_workers: int = 3
     max_bytes: int = 20 * 1024**2
     whitelist: tuple[str, ...] = ()
     timezone: ZoneInfo = field(default_factory=lambda: ZoneInfo("Asia/Shanghai"))
@@ -59,6 +60,7 @@ class Settings:
             per_minute=_number("MAX_PER_MINUTE", cls.per_minute, 10000),
             per_hour=_number("MAX_PER_HOUR", cls.per_hour, 100000),
             batch_size=_number("BATCH_SIZE", cls.batch_size, 500),
+            scan_workers=_number("SCAN_WORKERS", cls.scan_workers, 8),
             max_bytes=_number("MAX_MESSAGE_MB", 20, 100) * 1024**2,
             whitelist=tuple(x.strip().lower() for x in os.getenv("SENDER_WHITELIST", "").split(",") if x.strip()),
             timezone=ZoneInfo(os.getenv("TIMEZONE", "Asia/Shanghai")),

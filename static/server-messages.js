@@ -11,6 +11,17 @@ globalThis.translateMessage = (() => {
     '阿里企业邮箱': 'Alibaba Mail',
 
     // Access, account management and validation
+    '包含已读邮件时必须仅处理新邮件': 'Select new mail only to include read messages.',
+    '无法查询新邮件': 'Could not list new messages.',
+    'SMTP 服务器拒绝发件地址': 'The SMTP server rejected the sender address.',
+    'SMTP 服务器拒绝邮件内容': 'The SMTP server rejected the message.',
+    '该记录无法重试，请刷新失败处理中心': 'This retry is unavailable. Refresh the failure center.',
+    '请确认仅重试本次失败的动作': 'Confirm that you want to retry only this failed action.',
+    '当前处于演练模式，不能重试': 'Retries are disabled during dry run.',
+    '邮箱已停用或配置已变更，不能重试': 'Cannot retry because the mailbox is disabled or its settings changed.',
+    '原邮件不存在或已变更，不能重试': 'Cannot retry because the original message is missing or has changed.',
+    '原规则已变更或当前未命中，不能重试': 'Cannot retry because the original rule changed or no longer matches.',
+    '无法读取原邮件，请检查邮箱连接或邮件是否仍在收件箱': 'Could not read the original message. Check the connection and confirm the message is still in the inbox.',
     '监听非本地地址前，请在 .env 中配置 ADMIN_TOKEN': 'Set ADMIN_TOKEN in .env before listening on a non-local address.',
     '仅允许本机访问': 'Only local access is allowed.',
     '统计须同时填写起止日期，范围最多 90 天': 'Choose both dates for a range of up to 90 days.',

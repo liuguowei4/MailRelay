@@ -80,7 +80,7 @@ class DesktopTests(unittest.TestCase):
         alerts.record(1, "auth")
         alerts.record(2, "ok")
         alerts.record(2, "auth")
-        self.assertEqual(events, ["auth", "error", "auth", "auth"])
+        self.assertEqual(events, ["auth", "error", "auth", "recovered", "auth"])
 
     def test_live_review_and_delivery_boundaries(self) -> None:
         with self.assertLogs(level="WARNING"):

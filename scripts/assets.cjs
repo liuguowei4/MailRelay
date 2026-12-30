@@ -6,7 +6,7 @@ const names = `book-open languages check settings shield-check activity clock-3 
   radio play pause mail workflow scroll-text reply forward plus pencil trash-2
   arrow-right x plug log-out search bold italic underline list list-ordered link image remove-formatting
   eye chevron-down circle-help separator-horizontal download upload library bookmark-plus calendar-days
-  chart-column copy chevron-right`.trim().split(/\s+/);
+  chart-column copy chevron-right triangle-alert circle-check rotate-ccw arrow-left bell`.trim().split(/\s+/);
 const symbols = names.map(id => {
   const key = id.replace(/(^|-)(.)/g, (_, sep, char) => char.toUpperCase());
   const paths = lucide[key][2].map(([tag,attrs]) =>

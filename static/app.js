@@ -88,6 +88,8 @@ function overview() {
       <h2><span class="${color}">${icon(symbol,'big')}</span>${label}</h2>
       <div class="row"><div class="flex items-end gap-2"><span class="number">${s[k]}</span><span class="muted">${t('封',{n:s[k]})}</span></div>${chart(k,stroke)}</div></article>`
     ).join('');
+  if (supports('updates')) Updates.poll();
+  if (supports('failures')) Failures.notice();
 }
 
 // Keep addresses and rule names out of browser history when opening a report row.
@@ -101,6 +103,8 @@ function openLogFilters(filters) {
 function showTab(preserve = false) {
   const visible = Object.entries(tabs).filter(([key])=>!['protection','reports'].includes(key) || supports(key));
   section = visible.some(([key])=>key===location.hash.slice(1)) ? location.hash.slice(1) : 'accounts';
+  const inCenter = location.hash==='#failures' && supports('failures');
+  if (inCenter) section = 'logs';
   $('#tabs').innerHTML = visible.map(([key,[symbol,title]]) =>
     `<a href="#${key}" class="tab ${section === key ? 'active' : ''}" ${section===key?'aria-current="page"':''}>${icon(symbol)}${t(title)}</a>`).join('');
   if (section === 'accounts') showAccounts();
@@ -108,6 +112,12 @@ function showTab(preserve = false) {
   if (section === 'protection') Protection.show(preserve);
   if (section === 'simulate') showSimulation(preserve && $('#simulation'));
   if (section === 'reports') Reports.show(preserve);
+  if (inCenter) {
+    section = 'failures';
+    Failures.show(preserve);
+    if (!preserve) $('#tabs').scrollIntoView({block:'start'});
+    return;
+  }
   if (section === 'logs') {
     if (supports('log_tools')) Logs.show(preserve, pendingLogFilters);
     else showLogs(preserve && $('#filters'));
@@ -123,6 +133,13 @@ function empty(symbol, title, message, button='') {
 function heading(title, count, extra) {
   return `<div class="section row"><h2 class="paneltitle flex gap-2 items-center">${title} <span class="chip gray">${count}</span></h2>${extra}</div>`;
 }
+function accountBadge(account) {
+  if (!account.enabled) return badge('gray',t('已停用'));
+  if (account.status==='ok') return badge('green',t('连接正常'));
+  if (account.status!=='error') return badge('gray',t('待检查'));
+  const processing = /^\d+ 封处理失败，见执行日志$/.test(account.detail);
+  return badge('red',processing?t('上次处理异常'):t('连接异常'));
+}
 function showAccounts() {
   const add = btn('account','plus',t('添加邮箱'),'primary');
   if (!accounts.length) {
@@ -134,8 +151,8 @@ function showAccounts() {
     <tbody>${accounts.map(a=>`<tr><td><div class="flex items-center gap-3">
       <span class="tile violet">${icon('mail')}</span>
       <div><p class="text-sm font-medium">${esc(a.email)}</p><p class="hint">${esc(a.imap_host)} · ${a.imap_security==='ssl'?'SSL/TLS':'STARTTLS'}</p>
-      ${a.new_only==null?'':`<p class="hint">${a.new_only?(a.baseline_ready?t('仅新邮件'):t('仅新邮件 · 等待首次同步')):t('包含历史未读')}</p>`}</div></div></td>
-      <td><span title="${esc(translateMessage(a.detail))}">${badge(...(!a.enabled?['gray',t('已停用')]:a.status==='ok'?['green',t('连接正常')]:a.status==='error'?['red',t('连接异常')]:['gray',t('待检查')]))}</span>
+      ${a.new_only==null?'':`<p class="hint">${a.new_only?(a.baseline_ready?t('仅新邮件'):t('仅新邮件 · 等待首次同步')):t('包含历史未读')}${a.include_read?t(' · 含已读'):''}</p>`}</div></div></td>
+      <td><span title="${esc(translateMessage(a.detail))}">${accountBadge(a)}</span>
       ${a.status==='error'?`<p class="hint whitespace-normal max-w-[200px]">${esc(translateMessage(a.detail))}</p>`:''}</td>
       <td class="muted">${time(a.last_checked_at,true)}</td><td>${toggle(a,'accounts')}</td><td>
       <div class="flex justify-end gap-1">${tool('account','pencil',t('编辑邮箱'),a.id)}${tool('delete-accounts','trash-2',t('删除邮箱'),a.id)}</div></td></tr>`).join('')}</tbody></table></div></article>`;
@@ -217,9 +234,10 @@ function accountForm(id) {
     ${field(t('邮箱地址'),'email',a.email,'email','required placeholder="name@example.com" autocomplete="off"')}
     ${field(t('密码或授权码'),'password','','password',`${id?'':'required'} autocomplete="new-password" placeholder="${id?t('留空保留原凭据，修改连接信息时需重新填写'):t('如服务商要求，请使用客户端授权码')}"`)}
     ${protocol('imap',993)}${protocol('smtp',465)}
-    ${check(t('启用此账号，轮询收件箱内的未读邮件'),'enabled',a.enabled)}
+    ${check(t('启用此账号，定期检查收件箱'),'enabled',a.enabled)}
     ${state.version ? `<div class="mail-scope">
       ${check(t('仅处理新邮件（推荐）'),'new_only',a.new_only)}
+      ${supports('include_read')?check(t('同时处理已读的新邮件'),'include_read',a.include_read):''}
       <p class="hint" id="scopeHint" aria-live="polite"></p>
     </div>` : ''}
     <div class="notice ${state.dry_run?'gray':'amber'}">${state.dry_run?t('当前处于全局演练模式，不会真实发信。'):t('实发模式已开启，请留意收件箱中已有的未读邮件。')}${t('测试连接仅登录两个服务器。')}</div>
@@ -231,12 +249,20 @@ function accountForm(id) {
     const scope = form.elements.new_only;
     function explainScope() {
       const hint = $('#scopeHint',form);
-      hint.textContent = scope.checked
+      const include = form.elements.include_read;
+      if (include) {
+        include.disabled = !scope.checked;
+        if (include.disabled) include.checked = false;
+      }
+      hint.textContent = include?.checked
+        ? t('每次开启后，下次成功同步会跳过已有邮件。之后即使先在手机上读过，新来信也会执行规则。')
+        : scope.checked
         ? t('首次成功同步时跳过已有邮件。请等待巡检成功后再发新邮件测试。')
         : t('将检查所有尚未处理的未读邮件，包括历史来信。实发时可能批量发送。');
       hint.classList.toggle('warn-text', !scope.checked);
     }
     scope.onchange = explainScope;
+    if (form.elements.include_read) form.elements.include_read.onchange = explainScope;
     explainScope();
   }
   form.elements.preset.onchange = e=>{
@@ -362,9 +388,12 @@ function showSettings() {
     <p class="hint">${t('保存后立即应用于跟随默认值的规则。已单独设置冷却期的规则不受影响。')}</p>
     <div class="stack border-t pt-4">${[[t('轮询间隔'),state.poll_interval+t(' 秒')],[t('单账号每分钟上限'),state.per_minute+t(' 封',{n:state.per_minute})],[t('单账号每小时上限'),state.per_hour+t(' 封',{n:state.per_hour})],[t('时区'),state.timezone]].map(([k,v])=>`<p class="row"><span class="muted">${k}</span>${esc(v)}</p>`).join('')}</div>
     <p class="muted">${state.desktop?t('在桌面启动器切换实发或设置登录自启。右键托盘图标可暂停、恢复或退出。'):t('轮询间隔、发信上限、时区和全局演练请在 .env 中调整，重启后生效。')}</p>
+    ${state.scan_workers ? `<p class="row"><span class="muted">${t('同时巡检邮箱上限')}</span>${esc(state.scan_workers)}</p>`:''}
+    ${supports('updates') ? Updates.panel() : ''}
     ${state.version ? Backups.panel() : ''}
     ${token ? btn('logout','log-out',t('退出登录')):''}`,{id:'settingsForm',narrow:true,submit:t('保存设置')});
   Cooldown.init($('#settingsForm'));
+  if (supports('updates')) Updates.init();
 }
 function showHelp() {
   modal(t('使用指南'),`<b>${t('1　接入邮箱')}</b><p class="muted">${t('在邮箱服务商处开启 IMAP 和 SMTP，按要求生成应用专用密码或授权码。选择预设，测试两个连接后保存。')}</p>
@@ -502,6 +531,7 @@ async function refresh(full = false) {
   else if (section==='accounts' && prev!==JSON.stringify(accounts)) showAccounts();
   else if (section==='protection') Protection.refresh();
   else if (section==='reports') Reports.refresh();
+  else if (section==='failures') Failures.refresh();
   else if (section==='rules' && (priorMode!==state.dry_run || priorMinutes!==state.cooldown_minutes || JSON.stringify(priorRules)!==JSON.stringify(rules))) showRules();
 }
 function errorMessage(err) {
@@ -539,6 +569,7 @@ async function perform(button) {
   const isAccount = type==='accounts';
   const item = (isAccount?accounts:rules).find(x=>x.id===id);
   if (op==='toggle') {
+    if (!isAccount && !item.enabled && supports('conflicts') && !await Conflicts.approve(id, null, button)) return;
     await api(`${type}/${id}`,'PATCH',{enabled:!item.enabled});
     await refresh(true);
   }
@@ -561,13 +592,14 @@ async function submitForm(form) {
   if (form.id==='filters') {page=0; return loadLogs()}
   if (form.id==='deleteForm') await api(form.dataset.url,'DELETE');
   else if (form.id==='settingsForm') await api('settings/cooldown','PUT',{cooldown_minutes:Cooldown.read(form)});
-  else {
+  else if (form.id==='accountForm' || form.id==='ruleForm') {
     const base = form.id==='accountForm'?'accounts':'rules';
     if (form.id==='ruleForm') Object.assign(data,ReplyEditor.read(form),{cooldown_minutes:Cooldown.read(form)});
     if (form.id==='ruleForm' && $('.schedule',form)) data.weekdays = Schedule.read(form);
     delete data.preset;
+    if (form.id==='ruleForm' && data.enabled && supports('conflicts') && !await Conflicts.approve(id, data, form)) return;
     await api(base+(id?'/'+id:''),id?'PUT':'POST',data);
-  }
+  } else return;
   dialog.close();
   toast(form.id==='deleteForm'?t('已删除'):t('已保存'));
   await refresh(form.id!=='settingsForm');

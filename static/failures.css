@@ -1,0 +1,37 @@
+.mail-scope .check + .check { margin-top: 9px }
+.mail-scope .check:has(:disabled) { opacity: .58 }
+#healthNotice .notice { flex-wrap: wrap; gap: 6px 14px }
+#healthNotice .notice > span { min-width: 0; overflow-wrap: anywhere }
+#healthNotice svg { display: inline; vertical-align: -.25em; margin-right: 6px }
+#healthNotice a { font-weight: 600; white-space: nowrap }
+#failurePanel { scroll-margin-top: 16px }
+#failurePanel > .section > a { font-size: 13px; padding-top: 0 }
+.failure-tools { flex-wrap: wrap; margin: 9px 0 }
+.failure-tools > div { display: flex; gap: 8px; max-width: 100%; min-width: 0 }
+.failure-tools select { min-height: 35px; padding: 6px 8px; font-size: 13px; width: auto; max-width: 260px; min-width: 0 }
+#failureStatus { flex-shrink: 0 }
+#incidents:not(:empty) { margin-top: 16px; font-size: 13px; padding: 8px 14px; background: #f8fafc; border-radius: 9px }
+#incidents .row { flex-wrap: wrap; overflow-wrap: anywhere; padding-block: 4px; gap: 3px 12px }
+#incidents > .row b { color: #bc3342 }
+#incidents summary { color: #08775a; font-weight: 500; padding-block: 4px }
+.failure-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 150px; gap: 24px; align-items: center;
+  padding: 17px 23px; border-top: 1px solid var(--line); overflow-wrap: anywhere }
+.failure-row:hover { background: #fafbff }
+.failure-source > p:first-child { font-weight: 500 }
+.failure-detail > p { margin-top: 4px }
+.failure-detail .badge { margin-right: 6px }
+.failure-row button { justify-self: end }
+#failureRows .empty, #failurePages { border-top: 1px solid var(--line) }
+#failurePages { flex-wrap: wrap }
+#retryAction dl { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 8px 16px; font-size: 13px }
+#retryAction dt { color: var(--muted) }
+#retryAction dd { overflow-wrap: anywhere }
+#retryAction dd:last-child { font-weight: 600 }
+#retryAction button:disabled { cursor: default }
+@media(max-width:767px) {
+  .failure-row { grid-template-columns: 1fr; padding: 16px; gap: 12px }
+  .failure-row button { justify-self: start }
+  #failureStatus { flex-shrink: 1 }
+  .failure-tools > div { width: 100% }
+  .failure-tools select { flex: 1; max-width: none }
+}

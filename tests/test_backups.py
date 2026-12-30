@@ -151,6 +151,20 @@ class BackupTests(unittest.IsolatedAsyncioTestCase):
             for table in ("reply_cooldowns", "send_reservations", "processed_messages"):
                 self.assertEqual(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0)
 
+    async def test_include_read_survives_restore_without_importing_an_old_starting_point(self) -> None:
+        saved = await self.source.post("/api/accounts", json={**ACCOUNT, "new_only": True, "include_read": True})
+        self.assertEqual(saved.status_code, 201)
+        self.original.store.begin_scan(saved.json()["id"], 0, "15", [99], 100)
+        archive = await self.export()
+        self.assertEqual((await self.restore(archive)).status_code, 200)
+        restored, = self.restored.store.accounts()
+        self.assertTrue(restored["include_read"])
+        self.assertFalse(restored["enabled"])
+        self.assertIsNone(restored["baseline_uidnext"])
+        old = json.loads(await asyncio.to_thread(backups._open, archive, PHRASE))
+        del old["accounts"][0]["include_read"]
+        self.assertFalse(backups._validate(old).accounts[0].include_read)
+
     async def test_template_or_sender_alone_prevents_restore_and_late_failure_rolls_back(self) -> None:
         await self.populate()
         await self.source.post("/api/templates", json=TEMPLATE)

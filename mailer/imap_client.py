@@ -80,6 +80,15 @@ class Inbox:
     def unseen(self) -> list[int]:
         return self._search("UNSEEN", "无法查询未读邮件")
 
+    def arrivals(self, first_uid: int) -> list[int]:
+        """Find all new messages, independent of the current Seen flag."""
+        if first_uid > 0xFFFFFFFF:
+            return []  # The UID namespace is exhausted until UIDVALIDITY changes.
+        # A range ending at * also matches the last message when first_uid
+        # is larger than the greatest UID. Never return that older message.
+        candidates = self._search(f"UID {first_uid}:*", "无法查询新邮件")
+        return [uid for uid in candidates if uid >= first_uid]
+
     def fetch(self, uid: int, max_bytes: int) -> Mail:
         # PEEK avoids changing \Seen. A partial FETCH reads at most one extra byte,
         # so oversized messages are never parsed or forwarded in truncated form.

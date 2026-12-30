@@ -7,7 +7,7 @@ from .store import Record, Store, _record, _rule_values
 # connection details, logs, cooldown history or credentials in plaintext here.
 _ACCOUNTS = (
     "email", "password_encrypted", "imap_host", "imap_port", "imap_security",
-    "smtp_host", "smtp_port", "smtp_security", "new_only", "enabled",
+    "smtp_host", "smtp_port", "smtp_security", "new_only", "include_read", "enabled",
 )
 _RULES = (
     "name", "account_id", "priority", "sender_contains", "sender_regex",

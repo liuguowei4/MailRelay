@@ -4,7 +4,7 @@ import math
 import sqlite3
 import time
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 from typing import Any, Literal
 
@@ -15,7 +15,7 @@ Table = Literal["accounts", "rules"]
 _FIELDS = {
     "accounts": {
         "email", "password_encrypted", "imap_host", "imap_port", "imap_security",
-        "smtp_host", "smtp_port", "smtp_security", "enabled", "new_only",
+        "smtp_host", "smtp_port", "smtp_security", "enabled", "new_only", "include_read",
     },
     "rules": {
         "name", "account_id", "priority", "sender_contains", "sender_regex",
@@ -26,7 +26,10 @@ _FIELDS = {
         "include_body", "include_attachments", "dry_run", "enabled",
     },
 }
-_FLAGS = {"enabled", "new_only", "reply_enabled", "forward_enabled", "include_body", "include_attachments", "dry_run"}
+_FLAGS = {
+    "enabled", "new_only", "include_read", "reply_enabled", "forward_enabled",
+    "include_body", "include_attachments", "dry_run",
+}
 _RULE_SUMMARY = "id, " + ", ".join(sorted(_FIELDS["rules"] - {"reply_template"}))
 
 
@@ -75,6 +78,8 @@ class Store:
             account_columns = {row["name"] for row in db.execute("PRAGMA table_info(accounts)")}
             for field, definition in {
                 "new_only": "INTEGER NOT NULL DEFAULT 0 CHECK(new_only IN (0, 1))",
+                "include_read": ("INTEGER NOT NULL DEFAULT 0 "
+                                 "CHECK(include_read = 0 OR (include_read = 1 AND new_only = 1))"),
                 "baseline_uidvalidity": "TEXT",
                 "baseline_uidnext": "INTEGER CHECK(baseline_uidnext BETWEEN 1 AND 4294967296)",
                 "pending_unread": "INTEGER CHECK(pending_unread >= 0)",
@@ -149,6 +154,8 @@ class Store:
                 if table == "accounts":
                     db.execute("BEGIN IMMEDIATE")
                     old = _record(db.execute("SELECT * FROM accounts WHERE id = ?", (row_id,)).fetchone())
+                    if data.get("new_only") == 0 and "include_read" not in data:
+                        data = {**data, "include_read": False}
                     changed = {k for k, value in data.items() if old[k] != value}
                     if changed:
                         data = {**data, "scan_generation": old["scan_generation"] + 1}
@@ -158,7 +165,8 @@ class Store:
                            for k in ("email", "imap_host")):
                         db.execute("DELETE FROM processed_messages WHERE account_id = ?", (row_id,))
                     endpoint = changed & {"email", "imap_host", "imap_port", "imap_security"}
-                    if endpoint or "new_only" in changed:
+                    # Never replay older read messages when widening the scope.
+                    if endpoint or "new_only" in changed or ("include_read" in changed and data["include_read"]):
                         data.update(baseline_uidvalidity=None, baseline_uidnext=None)
                     if endpoint or "enabled" in changed:
                         data["pending_unread"] = None
@@ -204,8 +212,9 @@ class Store:
         """Apply a desktop live-mode choice even to accounts currently disabled."""
         with self._connect() as db:
             db.execute(
-                "UPDATE accounts SET new_only = ?, baseline_uidvalidity = NULL, "
-                "baseline_uidnext = NULL, scan_generation = scan_generation + 1", (enabled,),
+                "UPDATE accounts SET new_only = ?, include_read = CASE WHEN ? THEN include_read ELSE 0 END, "
+                "baseline_uidvalidity = NULL, baseline_uidnext = NULL, scan_generation = scan_generation + 1",
+                (enabled, enabled),
             )
 
     def pending_summary(self) -> tuple[int, int]:
@@ -270,6 +279,7 @@ class Store:
 
     def begin_scan(
         self, account_id: int, generation: int, uidvalidity: str, uids: list[int], baseline: int | None,
+        *, unread: set[int] | None = None,
     ) -> list[int] | None:
         """Publish a read-only snapshot only if no edit or competing scan won the race."""
         with self._connect() as db:
@@ -283,13 +293,26 @@ class Store:
             )
             if not changed.rowcount:
                 return None
-            seen = self._already_seen(db, account_id, uidvalidity, uids)
+            candidates = uids if unread is None else list(unread.union(uids))
+            seen = self._already_seen(db, account_id, uidvalidity, candidates)
+            pending = [uid for uid in uids if uid not in seen and (baseline is None or uid >= baseline)]
+            if unread is not None and baseline is not None and uids:
+                # Bound the next all-arrivals search. Never advance over a failed
+                # fetch, a cancelled batch or any other still unclaimed UID.
+                first = min(pending) if pending else max(uids) + 1
+                db.execute(
+                    "UPDATE accounts SET baseline_uidnext = max(baseline_uidnext, ?) WHERE id = ? AND include_read",
+                    (first, account_id),
+                )
             # Include unclaimed historical mail: a later explicit switch to
             # processing history would make these messages eligible too.
-            db.execute("UPDATE accounts SET pending_unread = ? WHERE id = ?", (len(uids) - len(seen), account_id))
-            return [uid for uid in uids if uid not in seen and (baseline is None or uid >= baseline)]
+            count = len(uids) - len(seen) if unread is None else len(unread - seen)
+            db.execute("UPDATE accounts SET pending_unread = ? WHERE id = ?", (count, account_id))
+            return pending
 
-    def claim(self, account_id: int, uidvalidity: str, uid: int, *, generation: int | None = None) -> bool:
+    def claim(
+        self, account_id: int, uidvalidity: str, uid: int, *, generation: int | None = None, unread: bool = True,
+    ) -> bool:
         """Commit before sending. A crash must never cause an automatic second attempt."""
         with self._connect() as db:
             result = db.execute(
@@ -302,7 +325,7 @@ class Store:
             )
             if not result.rowcount:
                 return False
-            if generation is not None:
+            if generation is not None and unread:
                 db.execute(
                     "UPDATE accounts SET pending_unread = max(0, pending_unread - 1) WHERE id = ?", (account_id,),
                 )
@@ -310,15 +333,17 @@ class Store:
 
     def add_log(
         self, account_id: int | None, account_email: str, sender: str, subject: str,
-        rule_name: str, action: str, reason: str, now: float,
-    ) -> None:
-        with self._connect() as db:
-            db.execute(
+        rule_name: str, action: str, reason: str, now: float, *, transaction: sqlite3.Connection | None = None,
+    ) -> int:
+        with (nullcontext(transaction) if transaction is not None else self._connect()) as db:
+            result = db.execute(
                 """INSERT INTO message_logs
                    (account_id, account_email, sender, subject, rule_name, action, reason, created_at)
                    VALUES ((SELECT id FROM accounts WHERE id = ?), ?, ?, ?, ?, ?, ?, ?)""",
                 (account_id, account_email, sender, subject, rule_name, action, reason, now),
             )
+            assert result.lastrowid is not None
+            return result.lastrowid
 
     def logs(
         self, action: str = "", account_id: int | None = None, search: str = "",
@@ -337,20 +362,23 @@ class Store:
     def check_limits(
         self, account_id: int, sender: str, action: str, now: float, cooldown_seconds: int,
         per_minute: int, per_hour: int, reserve: bool, projected: int = 0,
+        *, transaction: sqlite3.Connection | None = None, retry_at: float | None = None,
     ) -> str:
         """Inspect or atomically reserve one attempt. Never refund ambiguous SMTP failures."""
         if action not in ("replied", "forwarded"):
             raise ValueError("仅支持回复或转发")
         sender = sender.strip().casefold()
-        with self._connect() as db:
+        with (nullcontext(transaction) if transaction is not None else self._connect()) as db:
             # Serialize writers *before* checking either limit; previews only read.
-            db.execute("BEGIN IMMEDIATE" if reserve else "BEGIN")
+            if transaction is None:
+                db.execute("BEGIN IMMEDIATE" if reserve else "BEGIN")
             if action == "replied":
                 last = db.execute(
                     "SELECT last_reply_at FROM reply_cooldowns WHERE account_id = ? AND sender = ?",
                     (account_id, sender),
                 ).fetchone()
-                if last and (remaining := last[0] + cooldown_seconds - now) > 0:
+                # A retry can replace only its own provably unsent reservation.
+                if last and last[0] != retry_at and (remaining := last[0] + cooldown_seconds - now) > 0:
                     return f"该发件人仍在自动回复冷却期内，约剩 {_remaining_time(remaining)}"
             minute, hour = db.execute(
                 "SELECT count(CASE WHEN reserved_at > ? THEN 1 END), count(*) "

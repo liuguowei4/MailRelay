@@ -1,6 +1,7 @@
 """Decode an RFC 5322 message without writing attachments or loading remote HTML."""
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Iterator
 from datetime import datetime, timezone
@@ -153,6 +154,7 @@ def parse_message(raw: bytes) -> Mail:
             subject=one_line(str(msg.get("Subject", ""))),
             body=body, received_at=_received_at(str(msg.get("Date", ""))),
             recipients=recipients, headers=headers, attachments=attachments,
+            raw_digest=hashlib.sha256(raw).hexdigest(),
         )
     except (MessageError, ValueError, IndexError, TypeError, RecursionError, AssertionError):
         raise InvalidMessage("无法解析邮件格式") from None

@@ -3,7 +3,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 
-from api import accounts, automation, backups, logs, retention
+from api import accounts, automation, backups, conflicts, failures, logs, retention, updates
 from api.models import CooldownSettings, RecordID, ReplyTemplate, Rule, Simulation, Toggle
 from config import VERSION
 from config.presets import PRESETS
@@ -17,11 +17,14 @@ def routes(worker: Worker) -> APIRouter:
     router = APIRouter(prefix="/api")
     store = worker.store
     cfg = worker.settings
-    router.include_router(accounts.routes(store, worker.vault, cfg.timeout))
+    router.include_router(accounts.routes(store, worker.vault, cfg.timeout, worker.health))
     router.include_router(backups.routes(worker))
     router.include_router(automation.routes(store, cfg))
     router.include_router(logs.routes(store, cfg.timezone))
     router.include_router(retention.routes(store, cfg))
+    router.include_router(failures.routes(worker))
+    router.include_router(conflicts.routes(store))
+    router.include_router(updates.routes())
 
     def cooldown_settings() -> dict:
         override = store.default_cooldown_minutes()
@@ -42,7 +45,9 @@ def routes(worker: Worker) -> APIRouter:
         today = datetime.now(cfg.timezone).date()
         return {
             "version": VERSION,
-            "features": ["templates", "protection", "schedule", "reports", "log_tools"],
+            "features": ["templates", "protection", "schedule", "reports", "log_tools",
+                         "include_read", "failures", "updates", "conflicts"],
+            "health": worker.health.snapshot(), "scan_workers": cfg.scan_workers,
             "today": today.isoformat(),
             **activity(store, today, cfg.timezone),
             "scanning": worker.scanning, "paused": worker.paused, "last_scan": worker.last_scan,

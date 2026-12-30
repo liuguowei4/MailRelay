@@ -1,52 +1,56 @@
-# MailRelay v1.3.0
+# MailRelay v1.4.0
 
-**[下载 Windows x64 免安装版 · Download for Windows x64](https://github.com/liuguowei4/MailRelay/releases/download/v1.3.0/MailRelay-Windows-x64.exe)**
+**[下载 Windows x64 免安装版 · Download for Windows x64](https://github.com/liuguowei4/MailRelay/releases/download/v1.4.0/MailRelay-Windows-x64.exe)**
 
-[简体中文指南](https://github.com/liuguowei4/MailRelay/blob/v1.3.0/README.md) · [English guide](https://github.com/liuguowei4/MailRelay/blob/v1.3.0/README.en.md) · [SHA-256](https://github.com/liuguowei4/MailRelay/releases/download/v1.3.0/SHA256SUMS.txt)
+[简体中文指南](https://github.com/liuguowei4/MailRelay/blob/v1.4.0/README.md) · [English guide](https://github.com/liuguowei4/MailRelay/blob/v1.4.0/README.en.md) · [SHA-256](https://github.com/liuguowei4/MailRelay/releases/download/v1.4.0/SHA256SUMS.txt)
 
 ## 简体中文
 
-想查某封邮件为什么没收到自动回复？打开「数据统计」，选择邮箱和日期，点击「跳过原因」里的「自动回复冷却期」，再按发件人筛选，就能看到当时还剩多久。Windows 版双击即可启动，无需安装 Python。新安装默认开启演练。
+在手机上先读了邮件，也希望 MailRelay 照常处理？现在可以在「邮箱账号 → 编辑邮箱」保留「仅处理新邮件」，再勾选「同时处理已读的新邮件」。等下一次成功同步后再发送测试邮件。Windows 版仍可双击启动，无需安装 Python，新安装默认开启演练。
 
 ### 本次更新
 
-- **数据统计**支持近 7、30、90 天和自定日期。每日趋势分别展示回复、转发、演练、跳过和失败。点击数字、日期或排行，可直接查看对应日志。
-- **执行日志**可按日期、收件邮箱、发件人、规则、结果和关键词组合查询。每页展示 25 条，可打开详情并复制。排行保留处理时的邮箱和规则名称。
-- **CSV 导出**包含所有匹配页。默认隐私版用编号替代邮箱、发件人和规则，省略主题和详情。管理台导出完整版需要单独确认，文件可能包含演练回复正文。单次上限为 50,000 条和 32 MiB，超限请缩小范围。
-- **日志保留**支持一次性清理或自动保留最近 7 至 3650 个自然日。预览会列出截止日期和条数。确认后立即清理，启用自动清理后每天首次巡检继续执行。
+- **新邮件收取**可按邮箱选择是否包含已读邮件。每次开启时会跳过下次成功同步时已存在的邮件，避免重放历史来信。新来信需留在收件箱内。
+- **失败处理中心**区分明确未发送、投递结果未知、已重试和其他失败。可单独重试失败的回复或转发，已成功的动作不会再次执行。
+- **异常与恢复提醒**分别跟踪收信和发信。登录或发信失败时立即提醒，其他收信巡检异常连续三次后提醒。管理台和 Windows 托盘均支持恢复通知。
+- **规则冲突提示**在保存或启用规则前标出完全覆盖和可能重叠，考虑邮箱、优先级、日期与跨夜时段。可取消修改或确认继续，仍只执行第一条匹配的规则。
+- **多邮箱并行巡检**默认每轮最多同时检查 3 个邮箱。源码和 Docker 可用 `SCAN_WORKERS` 设置为 1 至 8。单个邮箱内仍按顺序处理。
+- **检查更新**位于「运行设置 → 版本更新」。可手动查看最新正式版、摘要和下载入口。每日自动检查默认关闭，由当前浏览器在管理台打开时触发。仅查询 GitHub 公开版本信息，不上传邮件或配置，不自动安装。
 
-**自动清理默认关闭。** 清理覆盖所有邮箱，忽略当前筛选条件，删除后无法撤销。请先导出要保留的记录。清理只影响执行日志和相关统计，原始邮件、去重记录、冷却期和发信额度保持不变。
+### 安全重试
 
-统计按服务时区和留存的执行日志计数。同一封邮件同时回复和转发计两条，巡检失败也会计入。模拟测试不会写入执行日志。
+从「执行日志 → 失败处理中心」进入。**确认重试会真实发信，即使定时巡检处于暂停状态。** 仅新版中明确未发送的动作可申请重试。程序会从原收件箱重新读取邮件，核对内容、规则和目标地址，并重新检查实发模式、防循环、冷却和发信额度。投递结果未知时请向邮件服务商核对，系统不提供重试。清理日志会移除对应重试入口。
 
-### 从 v1.2.0 升级
+### 从 v1.3.0 升级
 
-1. 已有实发设置会保留。如需先检查，请在升级前切换到演练。
-2. 从托盘退出旧版或停止原服务，备份完整数据目录和密钥。`.mrb` 配置备份不包含日志和日志保留设置。
-3. 替换 EXE、更新源码或重建 Docker 镜像。Windows 版在同一用户下沿用 `%LOCALAPPDATA%\MailRelay`。启动时自动升级数据库，无需重新导入账号。不要同时运行新旧实例。
+1. 原有实发模式、收信范围和日志设置会保留，包含已读邮件的选项默认关闭。如需先检查，请在升级前切换到演练。
+2. 从托盘退出旧版或停止服务。备份完整数据目录及密钥，`.mrb` 配置备份不包含日志、重试记录或同步进度。
+3. 替换 EXE、更新源码或重建 Docker 镜像。Windows 版沿用同一用户的 `%LOCALAPPDATA%\MailRelay`。不要同时运行两个实例。
 
 Windows 程序未签名，系统可能提示未知发布者。可用文末命令核对本页的 SHA-256 校验文件。
 
 ## English
 
-To find out why someone did not receive a reply, open **Analytics**, choose a mailbox and period, and select **Auto-reply cooldown** under **Reasons for skips**. Filter by sender to see how much time remained when each reply was blocked. Double-click the Windows executable to start without installing Python. New installations start in dry run.
+Want MailRelay to process a message even after you open it on your phone? Edit the mailbox in **Accounts**, keep **New mail only** selected and enable **Include new messages already marked as read**. Wait for the next successful sync before sending a test message. The Windows app runs without a Python installation. New installations start in dry run.
 
 ### What's new
 
-- **Analytics** shows daily replies, forwards, dry runs, skips and failures for the last 7, 30 or 90 days or a custom range. Select a count, day or ranking to see the matching log entries.
-- **Logs** lets you combine dates, mailbox, sender, rule, outcome and text search. Browse 25 entries per page and open a record to copy its details. Rankings use mailbox addresses and rule names as recorded at the time.
-- **CSV export** covers every matching page. The default private export replaces mailboxes, senders and rules with file-specific identifiers and omits subjects and details. Full exports require confirmation in the dashboard and may include dry-run reply text. Narrow your filters if you exceed 50,000 entries or 32 MiB.
-- **Log retention** lets you clean up once or keep the last 7 to 3,650 calendar days automatically. Preview the cutoff and count before confirming. Cleanup runs immediately on confirmation and, when enabled, on the first scan each day.
+- **Inbox coverage** now includes an optional per-mailbox setting for read messages. Each time you enable it, the next successful sync skips existing mail. New arrivals must remain in the inbox until checked.
+- **Failure center** separates unsent, uncertain, retried and other failures. Retry the failed reply or forward without repeating a successful action.
+- **Alerts and recovery** track incoming and outgoing mail separately. Get notified of sign-in or sending errors immediately and other inbox errors after three consecutive failed checks. The dashboard and Windows tray also report recovery.
+- **Rule conflict warnings** flag full coverage and possible overlaps before you save or enable a rule. Checks account for mailbox scope, priority, dates and overnight schedules. Review the warning and cancel or continue. Only the first match runs.
+- **Parallel mailbox checks** handle up to three accounts at once by default. Set `SCAN_WORKERS` from 1 to 8 for source or Docker deployments. Each mailbox still processes messages in sequence.
+- **Software updates** in Settings shows the latest stable version, release highlights and download links. Optional daily checks are off by default and run while the dashboard is open in the browser where you opted in. Only public GitHub release information is requested. Mail and settings stay local. Installation is manual.
 
-**Automatic cleanup is off by default.** Cleanup permanently deletes old log entries across all mailboxes regardless of current filters. Export any records you need first. Cleanup updates analytics and leaves email, deduplication records, cooldowns and sending limits intact.
+### Retrying safely
 
-Analytics counts retained log entries in the service time zone. Replying to and forwarding the same message counts twice. Polling failures also count. Simulator runs leave no log entries.
+Open **Logs → Failure center**. **Confirming a retry sends real mail even when scheduled checks are paused.** Only actions confirmed unsent by this version are eligible. MailRelay fetches the original message from the inbox again, verifies its contents, rule and recipient, and rechecks live mode, loop protection, cooldowns and sending limits. If delivery is uncertain, check with your provider. Retries are disabled for those entries. Deleting logs removes the associated retry options.
 
-### Upgrading from v1.2.0
+### Upgrading from v1.3.0
 
-1. Existing live sending settings carry over. Switch to dry run before upgrading if you want to review them first.
-2. Quit from the tray or stop the service. Back up the full data directory and key. A `.mrb` configuration backup excludes logs and retention settings.
-3. Replace the EXE, update the source or rebuild your Docker image. On Windows, use the same user to reuse `%LOCALAPPDATA%\MailRelay`. Startup upgrades the database automatically. Run only one instance at a time.
+1. Existing live sending, inbox scope and retention settings carry over. Processing read messages is off by default. Switch to dry run before upgrading if you want to review settings first.
+2. Quit from the tray or stop the service. Back up the full data directory and key. A `.mrb` backup excludes logs, retry records and sync progress.
+3. Replace the EXE, update the source or rebuild the Docker image. Windows reuses `%LOCALAPPDATA%\MailRelay` for the same user. Run only one instance at a time.
 
 The Windows executable is unsigned. Compare the output of this command with the linked SHA-256 file.
 

@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     enabled            INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0, 1)),
     -- API creation defaults to new mail only. Existing accounts retain their policy.
     new_only           INTEGER NOT NULL DEFAULT 0 CHECK(new_only IN (0, 1)),
+    include_read       INTEGER NOT NULL DEFAULT 0 CHECK(include_read = 0 OR (include_read = 1 AND new_only = 1)),
     baseline_uidvalidity TEXT,
     baseline_uidnext   INTEGER CHECK(baseline_uidnext BETWEEN 1 AND 4294967296),
     pending_unread     INTEGER CHECK(pending_unread >= 0),

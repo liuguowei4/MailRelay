@@ -114,6 +114,84 @@ class MailSafetyTests(unittest.TestCase):
         self.worker.scan()
         self.assertEqual(self.fetched, [93])
 
+    def test_include_read_starts_fresh_and_respects_uidvalidity_and_unread_estimate(self) -> None:
+        self.worker.scan()
+        self.uidnext = b"26"
+        self.assertFalse(self.store.account(self.aid)["include_read"])
+        updated = self.store.update_account(self.aid, {"include_read": True})
+        self.assertIsNone(updated["baseline_uidnext"])
+        self.assertIsNone(updated["baseline_uidvalidity"])
+        # UID n:* can return the preceding message if n does not yet exist.
+        self.all = b"25"
+
+        def arrivals(op: str, number: str | None, query: str) -> tuple:
+            if op == "SEARCH" and query.startswith("UID "):
+                return "OK", [self.all]
+            return self.command(op, number, query)
+
+        self.imap.uid.side_effect = arrivals
+        self.worker.scan()
+        self.imap.uid.assert_any_call("SEARCH", None, "UID 26:*")
+        self.assertEqual(self.fetched, [])
+        self.assertEqual(self.store.account(self.aid)["baseline_uidnext"], 26)
+        # 26 was read on another device, 27 remains unread and 25 is old.
+        self.all, self.unseen = b"25 26 27", b"2 10 27"
+        restarted = Worker(Store(self.store.path), self.vault, self.cfg)
+        restarted.scan()
+        self.assertEqual(self.fetched, [26, 27])
+        self.assertEqual(restarted.pending_summary(), (2, 0))
+        restarted.scan()
+        restarted.scan()
+        self.imap.uid.assert_any_call("SEARCH", None, "UID 28:*")
+        self.assertEqual(self.fetched, [26, 27])
+        self.uidvalidity, self.uidnext = b"45", b"60"
+        self.all = b"26 27 59"
+        restarted.scan()
+        self.imap.uid.assert_any_call("SEARCH", None, "UID 60:*")
+        self.assertEqual(self.fetched, [26, 27])
+        self.all = b"60"
+        restarted.scan()
+        self.assertEqual(self.fetched, [26, 27, 60])
+        self.assertEqual(self.smtp.send_message.call_count, 3)
+
+    def test_include_read_does_not_skip_an_unclaimed_uid_after_a_fetch_error(self) -> None:
+        self.store.update_account(self.aid, {"include_read": True})
+        self.worker = Worker(self.store, self.vault, replace(self.cfg, batch_size=1))
+        attempts = []
+
+        def fetch(op: str, number: str | None, query: str) -> tuple:
+            if op == "SEARCH" and query.startswith("UID "):
+                return "OK", [b"20 21"]
+            if op == "FETCH":
+                attempts.append(number)
+                if len(attempts) == 1:
+                    raise TimeoutError
+            return self.command(op, number, query)
+
+        self.imap.uid.side_effect = fetch
+        with self.assertLogs(level="WARNING"):
+            self.worker.scan()
+        self.worker.scan()
+        self.worker.scan()
+        self.worker.scan()
+        self.assertEqual(attempts, ["20", "21", "20"])
+        self.assertEqual(self.fetched, [21, 20])
+        self.assertEqual(self.store.account(self.aid)["baseline_uidnext"], 22)
+        self.assertEqual(self.worker.pending_summary(), (2, 0))
+
+    def test_include_read_is_never_applied_to_the_historical_backlog(self) -> None:
+        self.store.update_account(self.aid, {"include_read": True})
+        self.worker.set_dry_run(True)
+        self.worker.set_dry_run(False, new_only=True)
+        self.assertTrue(self.store.account(self.aid)["include_read"])
+        self.worker.set_dry_run(True)
+        self.worker.set_dry_run(False, new_only=False)
+        self.assertFalse(self.store.account(self.aid)["include_read"])
+        self.worker.scan()
+        self.assertEqual(self.fetched, [2, 10])
+        self.assertEqual([args.args[2] for args in self.imap.uid.call_args_list
+                          if args.args[0] == "SEARCH"], ["UNSEEN"])
+
     def test_invalid_boundary_fails_closed_and_empty_mailbox_starts_at_one(self) -> None:
         for self.uidnext in (b"0", b"-1", b"4294967296", b"truncated"):
             with self.assertLogs(level="WARNING"):

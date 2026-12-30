@@ -82,6 +82,7 @@ class StorageTests(unittest.TestCase):
             """)
         store = Store(legacy)
         self.assertIs(store.account(7)["new_only"], False)
+        self.assertIs(store.account(7)["include_read"], False)
         self.assertEqual(store.pending_summary(), (0, 1))
         self.assertEqual(store.begin_scan(7, 0, "101", [11, 12], None), [12])
         self.assertEqual(Store(legacy).pending_summary(), (1, 0))

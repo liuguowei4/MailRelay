@@ -188,6 +188,7 @@ const Logs = (() => {
         <div class="row log-head">
           <h2 class="paneltitle">${t('执行日志')} <span class="chip gray" id="logCount" role="status">–</span></h2>
           <div class="log-tools">
+            ${state.features?.includes('failures')?`<a class="btn compact" href="#failures">${icon('triangle-alert','small')}${t('失败处理中心')}</a>`:''}
             <button class="btn compact" type="button" id="logRetention">${icon('clock-3','small')}${t('日志保留')}</button>
             <button class="btn compact" type="button" id="logDownload" disabled>${icon('download','small')}${t('导出 CSV')}</button>
           </div>

@@ -58,6 +58,10 @@ def _validate(data: Any) -> _Configuration:
         if len(rows) > backup.MAX_RECORDS:
             raise backup.TooManyRecords
         expected = model.model_fields.keys()
+        # v1.1 through v1.3 stored unread-only accounts. The model supplies
+        # include_read=False only for the complete earlier account shape.
+        if key == "accounts" and all(isinstance(row, dict) and "include_read" not in row for row in rows):
+            expected = expected - {"include_read"}
         if legacy and key == "rules":
             expected = expected - {"date_start", "date_end", "weekdays"}
         if any(not isinstance(row, dict) or row.keys() != expected for row in rows):
